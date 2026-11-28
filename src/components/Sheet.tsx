@@ -3,6 +3,7 @@ import type { ReactNode } from 'react';
 import { KeyboardAvoidingView, Platform, Pressable, ScrollView, StyleSheet, Text, View } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 
+import { tr } from '@/lib/i18n';
 import { colors, radius, space, type, themed } from '@/theme';
 
 import { IconButton } from './Header';
@@ -14,14 +15,14 @@ export function Sheet({ title, children, onClose, scroll }: { title: string; chi
   const body = <View style={{ gap: space.lg }}>{children}</View>;
   return (
     <KeyboardAvoidingView style={styles.root} behavior={Platform.OS === 'ios' ? 'padding' : undefined}>
-      <Pressable style={StyleSheet.absoluteFill} onPress={close} accessibilityLabel="Aizvērt" />
+      <Pressable style={StyleSheet.absoluteFill} onPress={close} accessibilityLabel={tr('Close', 'Aizvērt')} />
       <View style={[styles.sheet, { paddingBottom: Math.max(insets.bottom, 16) + 24 }]} accessibilityViewIsModal>
         <View style={styles.handle} />
         <View style={styles.header}>
           <Text style={type.h2} accessibilityRole="header">
             {title}
           </Text>
-          <IconButton icon="close" label="Aizvērt" onPress={close} bg={colors.chip} size={20} />
+          <IconButton icon="close" label={tr('Close', 'Aizvērt')} onPress={close} bg={colors.chip} size={20} />
         </View>
         {scroll ? (
           <ScrollView style={{ maxHeight: 560 }} keyboardShouldPersistTaps="handled" showsVerticalScrollIndicator={false}>

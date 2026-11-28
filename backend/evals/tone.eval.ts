@@ -39,6 +39,7 @@ const TONES: ToneStyle[] = ['plan', 'novelty', 'gentle', 'neutral'];
 // ---------------------------------------------------------------- fixtures
 
 const base: Omit<ToneInput, 'tone' | 'modifiers'> = {
+  lang: 'lv',
   date: '2026-09-27',
   sex: 'f',
   nutrition: {
@@ -299,6 +300,7 @@ async function main() {
     await pool(cases, async ({ fx, tone }) => {
       const input: ToneInput = { ...fx.day, tone, modifiers: toneModifiers(fx.levels) };
       const summaryInput: SummaryInput = {
+        lang: input.lang,
         date: input.date,
         sex: input.sex,
         tone,

@@ -1,5 +1,6 @@
 import { describe, expect, it } from 'vitest';
 
+import { setCurrentLang } from './lang';
 import { eveningAxisPos, hrTrend, hrvTrend, windDownSteps } from './sleepPlan';
 
 describe('wind-down', () => {
@@ -16,7 +17,11 @@ describe('wind-down', () => {
     expect(eveningAxisPos('23:00')).toBe(0.5);
     expect(eveningAxisPos('20:00')).toBe(0);
   });
-  it('labels trends', () => {
+  it('labels trends in the app language', () => {
+    setCurrentLang('en');
+    expect(hrTrend([63, 62, 62, 60, 61, 62, 61])).toBe('steady');
+    expect(hrvTrend([38, 41, 40, 44, 39, 43, 42])).toBe('within your usual range');
+    setCurrentLang('lv');
     expect(hrTrend([63, 62, 62, 60, 61, 62, 61])).toBe('stabils');
     expect(hrvTrend([38, 41, 40, 44, 39, 43, 42])).toBe('tavā ierastajā robežā');
   });

@@ -47,7 +47,7 @@ describe('GET /days/:date', () => {
     ]);
     expect(day.meals[1]!.source).toBe('photo');
     expect(day.meals[1]!.items.map((i) => i.name)).toEqual(['Vistas krūtiņa', 'Rīsi, vārīti', 'Salāti', 'Mērce']);
-    expect(day.movement).toEqual({ steps: { value: 6430, target: 8000 }, activeKcal: 310, restingHr: 61, hrvMs: 42, source: 'health_connect' });
+    expect(day.movement).toEqual({ steps: { value: 6430, target: 8000 }, activeKcal: 310, activeKcalTarget: 390, restingHr: 61, hrvMs: 42, source: 'health_connect' });
     expect(day.sleep).toMatchObject({
       date: TODAY,
       bedtime: '23:48',

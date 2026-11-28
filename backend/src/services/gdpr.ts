@@ -78,7 +78,7 @@ export async function collectExport(db: Db, userId: string, now: Date) {
   const p = personality[0];
   return {
     exportedAt: now.toISOString(),
-    format: 'balanss-export-v1',
+    format: 'zestwell-export-v1',
     account: {
       id: user.id,
       email: user.email,
@@ -87,6 +87,7 @@ export async function collectExport(db: Db, userId: string, now: Date) {
       planExpiresAt: user.planExpiresAt?.toISOString() ?? null,
       onboardingDone: user.onboardingDone,
       timezone: user.timezone,
+      language: user.lang,
       createdAt: user.createdAt.toISOString(),
     },
     profile: user.profile,

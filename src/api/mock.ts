@@ -42,6 +42,8 @@ import {
   validateAnswers,
 } from '@shared/personality';
 import { genreLabel } from '@shared/leisure';
+
+import { getLang } from '@/lib/lang';
 import { computeSleepWindow, sleepScore } from '@shared/sleep';
 import { computeTargets } from '@shared/targets';
 
@@ -105,8 +107,8 @@ function personalityFrom(answers: number[], sex: Profile['sex']): NonNullable<Me
     consent: true,
     scores,
     levels,
-    styleName: styleName(levels, sex),
-    styleDescription: styleDescription(levels),
+    styleName: styleName(levels, sex, getLang()),
+    styleDescription: styleDescription(levels, getLang()),
     testedAt: now.toISOString(),
     retestFrom: retestFrom(now).toISOString(),
   };
@@ -120,6 +122,7 @@ function newMe(email: string, seeded: boolean): Me {
   return {
     id: id('user'),
     email,
+    lang: getLang(),
     profile,
     targets: computeTargets(profile),
     personality,
@@ -299,7 +302,7 @@ const pantryFresh = () => {
 function mockLeisure(req: LeisureRequest, city: string): LeisureResponse {
   const now = Date.now();
   const at = (min: number) => new Date(now + min * 60_000).toISOString();
-  const g = genreLabel(req.kind, req.genre);
+  const g = genreLabel(req.kind, req.genre, getLang());
   const base = { subtitle: null, venue: null, url: null, startsAt: null };
   let items: LeisureItem[];
   if (req.kind === 'book') {
@@ -406,6 +409,7 @@ function dayFor(date: string): Day {
     movement: {
       steps: { value: h?.steps ?? 0, target: T.steps },
       activeKcal: h?.activeKcal ?? 0,
+      activeKcalTarget: T.activeKcal,
       restingHr: h?.restingHr ?? null,
       hrvMs: h?.hrvMs ?? null,
       source: s.me.devices.source,
@@ -602,7 +606,16 @@ export class MockApi implements Api {
   parseText: Api['parseText'] = async (text) => {
     await delay(300);
     const items: FoodItemDraft[] = [];
-    for (const part of text.toLowerCase().split(/,| un | ar |\+/)) {
+    // "Brokastis: … Pusdienas: …" — a meal name applies to the foods after it.
+    const MEALS: [RegExp, MealType][] = [
+      [/brokast|breakfast/, 'breakfast'],
+      [/pusdien|lunch/, 'lunch'],
+      [/vakari|dinner/, 'dinner'],
+      [/uzkod|snack/, 'snack'],
+    ];
+    let meal: MealType | null = null;
+    for (const part of text.toLowerCase().split(/,|\n|:| un | ar |\+/)) {
+      meal = MEALS.find(([re]) => re.test(part))?.[1] ?? meal;
       const hit = DICT.find((d) => d.re.test(part));
       if (!hit) continue;
       const numMatch = part.match(/(\d+)/);
@@ -615,6 +628,7 @@ export class MockApi implements Api {
         confidence: 0.8,
         alternatives: [],
         portionLabel: `${count} ${hit.unit}`,
+        ...(meal ? { meal } : {}),
       });
     }
     return { items };
@@ -687,7 +701,7 @@ export class MockApi implements Api {
     const dates = lastNDates(date, n);
     const h = s.days[date];
     return {
-      today: { steps: { value: h?.steps ?? 0, target: s.me.targets.steps }, activeKcal: h?.activeKcal ?? 0 },
+      today: { steps: { value: h?.steps ?? 0, target: s.me.targets.steps }, activeKcal: h?.activeKcal ?? 0, activeKcalTarget: s.me.targets.activeKcal },
       days: dates.map((d) => ({ date: d, steps: s.days[d]?.steps ?? 0 })),
       restingHr: { today: h?.restingHr ?? null, series: dates.map((d) => s.days[d]?.restingHr ?? null) },
       hrv: { today: h?.hrvMs ?? null, series: dates.map((d) => s.days[d]?.hrvMs ?? null) },

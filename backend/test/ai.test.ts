@@ -6,7 +6,7 @@ import { anthropicAi } from '../src/ai';
 import type { ClaudeClient } from '../src/ai/claude';
 import { fakeAnalyzeMeal, fakeParseText } from '../src/ai/fake-food';
 import { fakeTip } from '../src/ai/tone-templates';
-import type { ToneInput } from '../src/ai/tone';
+import { toneSystem, type ToneInput } from '../src/ai/tone';
 import { EMPTY_HISTORY } from '../src/ai/tone-types';
 import { authed, JPEG_BASE64, loginByEmail, makeApp, resetDb, type TestContext } from './helpers';
 
@@ -30,6 +30,7 @@ function reply(json: unknown, stop_reason = 'end_turn') {
 
 const input: ToneInput = {
   date: '2026-09-27',
+  lang: 'lv',
   sex: 'f',
   tone: 'plan',
   modifiers: { softer: true, social: false, warm: true },
@@ -106,6 +107,84 @@ describe('Anthropic provider request shape', () => {
     expect(tip).toMatchObject({ angle: 'protein', body: 'Šodien trūkst 42 g olbaltumvielu. Plāns: biezpiens vakariņās (+18 g).', highlight: '42 g', aiGenerated: true });
     expect(create.mock.calls[1]![0].output_config.effort).toBe('medium');
     expect(create.mock.calls[1]![0].messages[0].content).toContain('"tone":"plan"');
+  });
+});
+
+describe('food recognition and recipes in the user’s language', () => {
+  const systemOf = (n: number) => create.mock.calls[n]![0].system[0].text as string;
+
+  it('uses one stable system prompt per language and asks for names in that language', async () => {
+    const image = [JPEG_BASE64, 'image/jpeg'] as const;
+    create.mockResolvedValue(reply({ items: [] }));
+    await ai.food.parseText('2 olas', log, 'en');
+    await ai.food.parseText('2 eggs', log, 'lv');
+    await ai.food.parseText('cits teksts', log, 'en');
+    await ai.food.analyzeMeal(...image, log, 'en');
+    await ai.food.analyzeMeal(...image, log, 'lv');
+    await ai.food.scanPantry(...image, log, 'en');
+    await ai.food.scanPantry(...image, log, 'lv');
+    expect(systemOf(0)).toContain('"name" is always the English name');
+    expect(systemOf(0)).toContain('"2 pcs", "1 slice", "1 glass"');
+    expect(systemOf(1)).toContain('"name" is always the Latvian name');
+    expect(systemOf(2)).toBe(systemOf(0)); // cacheable: nothing in it varies per request
+    expect(systemOf(3)).toContain('"name" is the English name of the food');
+    expect(systemOf(3)).toContain('"No sauce"');
+    expect(systemOf(4)).toContain('"Bez mērces"');
+    expect(systemOf(5)).toContain('English, lower case');
+    expect(systemOf(6)).toContain('Latvian, lower case');
+    // The user's own text goes in unchanged, whatever language it is in.
+    expect(create.mock.calls[0]![0].messages[0].content).toBe('<user_text>2 olas</user_text>');
+    expect(create.mock.calls[3]![0].messages[0].content[1].text).toBe('Analyse this meal.');
+  });
+
+  it('falls back to the fake provider in the same language', async () => {
+    create.mockRejectedValueOnce(new Error('boom'));
+    expect(await ai.food.parseText('2 olas un maize', log, 'en')).toEqual(fakeParseText('2 olas un maize', 'en'));
+    expect(fakeParseText('2 olas un maize', 'en').map((i) => [i.name, i.portionLabel])).toEqual([['Eggs, boiled', '2 pcs'], ['Rye bread', '1 slice']]);
+    create.mockResolvedValueOnce(reply(undefined, 'refusal'));
+    expect(await ai.food.analyzeMeal(JPEG_BASE64, 'image/jpeg', log, 'en')).toEqual(fakeAnalyzeMeal('en'));
+    expect(fakeAnalyzeMeal('en').map((i) => i.name)).toEqual(['Chicken breast', 'Rice, boiled', 'Salad', 'Sauce']);
+    expect(fakeAnalyzeMeal('lv')).toEqual(fakeAnalyzeMeal());
+  });
+
+  it('asks Claude for English recipes and checks them with the English rules', async () => {
+    const recipe = {
+      title: 'Lentil stew with carrots',
+      minutes: 30,
+      servings: 2,
+      servingGrams: 400,
+      ingredients: [{ name: 'Red lentils', amount: '200 g' }, { name: 'Medium carrots', amount: '2' }, { name: 'Vegetable stock', amount: '1 l' }],
+      steps: ['Fry the carrots, add the lentils and stock, and simmer for 20 minutes.'],
+      perServing: { kcal: 420, proteinG: 26, carbsG: 60, fatG: 5, fibreG: 14 },
+      why: '+26 g protein for dinner',
+      tags: ['30 min', 'vegan'],
+    };
+    create.mockResolvedValueOnce(
+      reply({
+        recipes: [
+          recipe,
+          { ...recipe, title: 'Chicken stew', ingredients: [{ name: 'Chicken fillet', amount: '300 g' }, { name: 'Rice', amount: '120 g' }] }, // not vegan
+          { ...recipe, title: 'Guilt-free lentil bowl' }, // diet framing
+        ],
+      }),
+    );
+    const res = await ai.recipes.recipes(
+      { date: '2026-09-27', lang: 'en', sex: 'f', care: false, mealType: 'dinner', remaining: { kcal: 700, proteinG: 42, carbsG: 30, fatG: 8, fibreG: 7 }, focus: 'protein', preferences: { diet: 'vegan', avoid: [] } },
+      log,
+    );
+    expect(res.aiGenerated).toBe(true);
+    expect(res.recipes).toHaveLength(3);
+    expect(res.recipes[0]).toMatchObject({ title: 'Lentil stew with carrots', why: '+26 g protein for dinner' });
+    // The two rejected ones are replaced by curated English recipes that fit the diet.
+    for (const r of res.recipes.slice(1)) {
+      expect(r.title).not.toMatch(/chicken|guilt|[āčēģīķļņšūž]/i);
+      expect(r.why).toMatch(/^\+\d+ g protein for dinner$/);
+    }
+    const params = create.mock.calls[0]![0];
+    expect(params.system[0].text).toContain('English only');
+    expect(params.system[0].text).toBe(toneSystem('en')); // shared with the other copy routes, so it is cached once
+    expect(params.system[0].cache_control).toEqual({ type: 'ephemeral' });
+    expect(params.messages[0].content).toContain('Suggest 3 meal ideas for the meal "dinner"');
   });
 });
 

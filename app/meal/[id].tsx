@@ -9,7 +9,8 @@ import { confirm } from '@/components/Confirm';
 import { Segmented } from '@/components/Controls';
 import { Sheet } from '@/components/Sheet';
 import { formatNumber, grams, timeOf } from '@/lib/format';
-import { MEAL_LABEL, MEAL_ORDER, itemsTotals } from '@shared/nutrition';
+import { getLang, tr } from '@/lib/i18n';
+import { MEAL_ORDER, itemsTotals, mealLabel } from '@shared/nutrition';
 import { colors, fonts, type, themed } from '@/theme';
 
 /** All meals logged in one slot (e.g. Vakariņas) of a day: move, save as favourite, delete. */
@@ -21,15 +22,15 @@ export default function MealSheet() {
 
   if (!first) {
     return (
-      <Sheet title="Maltīte">
-        <Text style={type.secondary}>{day.isPending ? 'Ielādē…' : 'Maltīte nav atrasta.'}</Text>
+      <Sheet title={tr('Meal', 'Maltīte')}>
+        <Text style={type.secondary}>{day.isPending ? tr('Loading…', 'Ielādē…') : tr("We couldn't find this meal.", 'Maltīte nav atrasta.')}</Text>
       </Sheet>
     );
   }
 
   const total = itemsTotals(meals.flatMap((m) => m.items)).kcal;
   return (
-    <Sheet title={`${MEAL_LABEL[first.type]} · ${formatNumber(total)} kcal`} scroll>
+    <Sheet title={`${mealLabel(first.type, getLang())} · ${formatNumber(total)} kcal`} scroll>
       {meals.map((m, i) => (
         <MealBlock key={m.id} meal={m} date={date} showDivider={i > 0} alone={meals.length === 1} />
       ))}
@@ -62,7 +63,7 @@ function MealBlock({ meal, date, showDivider, alone }: { meal: Meal; date: strin
       <Text style={styles.time}>
         {timeOf(meal.eatenAt)} · {formatNumber(meal.totals.kcal)} kcal
       </Text>
-      <Segmented options={MEAL_ORDER.map((t) => ({ value: t, label: MEAL_LABEL[t] }))} value={meal.type} onChange={(t) => setType.mutate(t)} />
+      <Segmented options={MEAL_ORDER.map((t) => ({ value: t, label: mealLabel(t, getLang()) }))} value={meal.type} onChange={(t) => setType.mutate(t)} />
       <View style={{ gap: 10 }}>
         {meal.items.map((i) => (
           <View key={i.id} style={styles.row}>
@@ -70,7 +71,8 @@ function MealBlock({ meal, date, showDivider, alone }: { meal: Meal; date: strin
               <Text style={type.bodySemi}>{i.name}</Text>
               <Text style={type.caption}>
                 {i.portionLabel ? `${i.portionLabel} · ` : ''}
-                {grams(i.grams)} g · {grams(Math.round(i.totals.proteinG))} g olb.{i.totals.calciumMg ? ` · ~${formatNumber(i.totals.calciumMg)} mg kalcija` : ''}
+                {grams(i.grams)} g · {grams(Math.round(i.totals.proteinG))} {tr('g protein', 'g olb.')}
+                {i.totals.calciumMg ? tr(` · ~${formatNumber(i.totals.calciumMg)} mg calcium`, ` · ~${formatNumber(i.totals.calciumMg)} mg kalcija`) : ''}
               </Text>
             </View>
             <Text style={styles.kcal}>{formatNumber(i.totals.kcal)} kcal</Text>
@@ -79,8 +81,8 @@ function MealBlock({ meal, date, showDivider, alone }: { meal: Meal; date: strin
       </View>
       <View style={{ flexDirection: 'row', gap: 10 }}>
         <Button
-          label={fav.isSuccess ? 'Saglabāts' : 'Iecienītajos'}
-          accessibilityLabel="Saglabāt kā iecienīto"
+          label={fav.isSuccess ? tr('Saved', 'Saglabāts') : tr('Favourite', 'Iecienītajos')}
+          accessibilityLabel={tr('Save as a favourite', 'Saglabāt kā iecienīto')}
           icon={fav.isSuccess ? 'check' : 'star'}
           variant="light"
           size="sm"
@@ -90,15 +92,15 @@ function MealBlock({ meal, date, showDivider, alone }: { meal: Meal; date: strin
           style={{ flex: 1 }}
         />
         <Button
-          label="Dzēst"
-          accessibilityLabel="Dzēst maltīti"
+          label={tr('Delete', 'Dzēst')}
+          accessibilityLabel={tr('Delete meal', 'Dzēst maltīti')}
           icon="trash"
           variant="danger"
           size="sm"
           loading={remove.isPending}
           style={{ flex: 1 }}
           onPress={async () => {
-            if (await confirm({ title: 'Dzēst maltīti?', message: 'To nevarēs atsaukt.', confirmLabel: 'Dzēst', destructive: true })) remove.mutate();
+            if (await confirm({ title: tr('Delete this meal?', 'Dzēst maltīti?'), message: tr("This can't be undone.", 'To nevarēs atsaukt.'), confirmLabel: tr('Delete', 'Dzēst'), destructive: true })) remove.mutate();
           }}
         />
       </View>

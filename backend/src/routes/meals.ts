@@ -2,7 +2,8 @@ import { and, desc, eq } from 'drizzle-orm';
 import type { FastifyPluginAsync } from 'fastify';
 import { z } from 'zod';
 
-import type { AnalyzeMealResponse, BarcodeResponse, Favourite, FoodItemDraft } from '../../../shared/api';
+import { PARSE_TEXT_MAX, type AnalyzeMealResponse, type BarcodeResponse, type Favourite, type FoodItemDraft } from '../../../shared/api';
+import type { Lang } from '../../../shared/i18n';
 import { itemsTotals, mealTypeForTime } from '../../../shared/nutrition';
 import { barcodeCache, favourites, mealItems, meals, photos } from '../db/schema';
 import { AppError, badRequest, notFound, parse } from '../errors';
@@ -23,10 +24,14 @@ const num = (v: unknown): number => {
 };
 const r1 = (x: number) => Math.round(x * 10) / 10;
 
-/** Open Food Facts product → draft item (Latvian name when the product has one). */
-export function offToDraft(product: Record<string, unknown>): FoodItemDraft | null {
+/** Open Food Facts product → draft item, named in the user's language when the product has that name. */
+export function offToDraft(product: Record<string, unknown>, lang: Lang = 'lv'): FoodItemDraft | null {
   const nutr = (product.nutriments ?? {}) as Record<string, unknown>;
-  const name = [product.product_name_lv, product.product_name, product.generic_name_lv, product.generic_name]
+  const names =
+    lang === 'lv'
+      ? [product.product_name_lv, product.product_name, product.generic_name_lv, product.generic_name]
+      : [product.product_name_en, product.product_name, product.generic_name_en, product.generic_name, product.product_name_lv];
+  const name = names
     .find((v): v is string => typeof v === 'string' && v.trim().length > 0)
     ?.trim();
   const kcal = num(nutr['energy-kcal_100g']) || num(nutr['energy_100g']) / 4.184;
@@ -76,7 +81,7 @@ export const mealRoutes: FastifyPluginAsync = async (app) => {
       throw new AppError(402, 'quota_exceeded', 'Free plan photo analyses for today are used up');
     }
     const [items, key] = await Promise.all([
-      app.deps.ai.food.analyzeMeal(data.toString('base64'), body.mediaType, req.log),
+      app.deps.ai.food.analyzeMeal(data.toString('base64'), body.mediaType, req.log, user.lang),
       savePhoto(db, config, user.id, data, body.mediaType),
     ]);
     const [h, m] = localClockOf(body.takenAt, user.timezone).split(':').map(Number);
@@ -90,14 +95,18 @@ export const mealRoutes: FastifyPluginAsync = async (app) => {
   });
 
   app.post('/meals/parse-text', async (req) => {
-    const { text } = parse(z.object({ text: z.string().trim().min(1).max(500) }), req.body);
-    return { items: await app.deps.ai.food.parseText(text, req.log) };
+    const { text } = parse(z.object({ text: z.string().trim().min(1).max(PARSE_TEXT_MAX) }), req.body);
+    const user = await getUser(db, req.userId);
+    return { items: await app.deps.ai.food.parseText(text, req.log, user.lang) };
   });
 
   app.get('/foods/barcode/:ean', async (req): Promise<BarcodeResponse> => {
     const { ean } = parse(z.object({ ean: z.string().regex(/^\d{8,14}$/, 'expected 8–14 digits') }), req.params);
     const now = app.deps.now();
-    const [cached] = await db.select().from(barcodeCache).where(eq(barcodeCache.ean, ean));
+    const { lang } = await getUser(db, req.userId);
+    // The product name depends on the language, so English lookups have their own cache row ("<ean>:en").
+    const cacheKey = lang === 'lv' ? ean : `${ean}:${lang}`;
+    const [cached] = await db.select().from(barcodeCache).where(eq(barcodeCache.ean, cacheKey));
     if (cached) {
       const age = now.getTime() - cached.fetchedAt.getTime();
       if (age < (cached.item ? BARCODE_TTL_MS : BARCODE_MISS_TTL_MS)) return { item: cached.item ?? null };
@@ -110,7 +119,7 @@ export const mealRoutes: FastifyPluginAsync = async (app) => {
       });
       if (res.ok) {
         const json = (await res.json()) as { status?: number; product?: Record<string, unknown> };
-        item = json.status === 1 && json.product ? offToDraft(json.product) : null;
+        item = json.status === 1 && json.product ? offToDraft(json.product, lang) : null;
       } else if (res.status !== 404) {
         throw new Error(`off ${res.status}`);
       }
@@ -121,7 +130,7 @@ export const mealRoutes: FastifyPluginAsync = async (app) => {
     }
     await db
       .insert(barcodeCache)
-      .values({ ean, item, fetchedAt: now })
+      .values({ ean: cacheKey, item, fetchedAt: now })
       .onConflictDoUpdate({ target: barcodeCache.ean, set: { item, fetchedAt: now } });
     return { item };
   });

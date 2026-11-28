@@ -1,5 +1,6 @@
 import type { AuthTokens } from '@shared/api';
 
+import { getLang } from '@/lib/i18n';
 import { secureStore } from '@/lib/storage';
 
 import { ApiError, type Api } from './api';
@@ -80,7 +81,8 @@ export class HttpApi implements Api {
   }
 
   private async request<T>(method: string, path: string, body?: unknown, auth = true, retry = true): Promise<T> {
-    const headers: Record<string, string> = {};
+    // The server writes tips, reminders and e-mails in this language and remembers it for the account.
+    const headers: Record<string, string> = { 'Accept-Language': getLang() };
     if (body !== undefined) headers['Content-Type'] = 'application/json';
     if (auth) {
       let t = await tokenStore.load();

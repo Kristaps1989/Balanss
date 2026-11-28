@@ -7,11 +7,13 @@ import { Logo } from '@/components/Brand';
 import { Button } from '@/components/Button';
 import { BackButton } from '@/components/Header';
 import { Screen } from '@/components/Screen';
+import { tr } from '@/lib/i18n';
 import { appleAvailable, googleAvailable, SignInCancelled, signInWithApple, signInWithGoogle } from '@/lib/auth';
 import { colors, fonts, type, themed } from '@/theme';
 
-const TERMS_URL = process.env.EXPO_PUBLIC_TERMS_URL ?? 'https://zestwell.app/noteikumi';
-const PRIVACY_URL = process.env.EXPO_PUBLIC_PRIVACY_URL ?? 'https://zestwell.app/privatums';
+// The website has each page in both languages (English at /terms and /privacy, Latvian at the original paths).
+const termsUrl = () => process.env.EXPO_PUBLIC_TERMS_URL ?? tr('https://zestwell.app/terms', 'https://zestwell.app/noteikumi');
+const privacyUrl = () => process.env.EXPO_PUBLIC_PRIVACY_URL ?? tr('https://zestwell.app/privacy', 'https://zestwell.app/privatums');
 
 type Step = 'closed' | 'edit' | 'sent';
 
@@ -32,14 +34,14 @@ export default function Login() {
       if (!(e instanceof SignInCancelled)) {
         setError(
           e instanceof ApiError && e.status === 400
-            ? 'Pārbaudi e-pasta adresi.'
+            ? tr('Check the e-mail address.', 'Pārbaudi e-pasta adresi.')
             : e instanceof ApiError && e.status === 429
-              ? 'Pārāk daudz mēģinājumu. Pamēģini pēc brīža.'
+              ? tr('Please wait a moment, then try again.', 'Pārāk daudz mēģinājumu. Pamēģini pēc brīža.')
               : e instanceof ApiError && e.status === 0
-                ? 'Nevar sasniegt serveri. Pārbaudi interneta savienojumu un mēģini vēlreiz.'
+                ? tr('Cannot reach the server. Check your internet connection and try again.', 'Nevar sasniegt serveri. Pārbaudi interneta savienojumu un mēģini vēlreiz.')
                 : e instanceof ApiError && e.status >= 500
-                  ? 'Serveris pašlaik nav pieejams. Pamēģini pēc brīža.'
-                  : 'Neizdevās pieslēgties. Mēģini vēlreiz.',
+                  ? tr('The server is not available right now. Try again in a moment.', 'Serveris pašlaik nav pieejams. Pamēģini pēc brīža.')
+                  : tr('Could not sign in. Try again.', 'Neizdevās pieslēgties. Mēģini vēlreiz.'),
         );
       }
     } finally {
@@ -62,35 +64,35 @@ export default function Login() {
       <View style={styles.hero}>
         <Logo size={72} />
         <Text style={styles.title} accessibilityRole="header">
-          Sāksim ar kontu
+          {tr('Let’s start with an account', 'Sāksim ar kontu')}
         </Text>
-        <Text style={styles.sub}>Lai tavi dati ir drošībā un pieejami arī jaunā tālrunī.</Text>
+        <Text style={styles.sub}>{tr('So your data is safe and there for you on a new phone too.', 'Lai tavi dati ir drošībā un pieejami arī jaunā tālrunī.')}</Text>
       </View>
       <View style={{ flexGrow: 1, minHeight: 24 }} />
       <View style={{ gap: 12 }}>
         {appleAvailable && (
-          <Button label="Turpināt ar Apple" variant="dark" loading={busy === 'apple'} onPress={() => run('apple', signInWithApple)} />
+          <Button label={tr('Continue with Apple', 'Turpināt ar Apple')} variant="dark" loading={busy === 'apple'} onPress={() => run('apple', signInWithApple)} />
         )}
         {googleAvailable && (
-          <Button label="Turpināt ar Google" variant="light" loading={busy === 'google'} onPress={() => run('google', signInWithGoogle)} />
+          <Button label={tr('Continue with Google', 'Turpināt ar Google')} variant="light" loading={busy === 'google'} onPress={() => run('google', signInWithGoogle)} />
         )}
         {(appleAvailable || googleAvailable) && (
           <View style={styles.or}>
             <View style={styles.line} />
-            <Text style={type.caption}>vai</Text>
+            <Text style={type.caption}>{tr('or', 'vai')}</Text>
             <View style={styles.line} />
           </View>
         )}
-        {step === 'closed' && <Button label="Turpināt ar e-pastu" icon="mail" variant="light" onPress={() => setStep('edit')} testID="email-open" />}
+        {step === 'closed' && <Button label={tr('Continue with e-mail', 'Turpināt ar e-pastu')} icon="mail" variant="light" onPress={() => setStep('edit')} testID="email-open" />}
         {step === 'edit' && (
           <View style={{ gap: 8 }}>
             <Text style={styles.label} nativeID="email-label">
-              E-pasts
+              {tr('E-mail', 'E-pasts')}
             </Text>
             <TextInput
               value={email}
               onChangeText={setEmail}
-              placeholder="vards@piemers.lv"
+              placeholder={tr('name@example.com', 'vards@piemers.lv')}
               placeholderTextColor={colors.muted}
               keyboardType="email-address"
               autoCapitalize="none"
@@ -99,24 +101,24 @@ export default function Login() {
               autoFocus
               onSubmitEditing={send}
               accessibilityLabelledBy="email-label"
-              accessibilityLabel="E-pasts"
+              accessibilityLabel={tr('E-mail', 'E-pasts')}
               style={styles.input}
               testID="email-input"
             />
-            <Button label="Sūtīt pieslēgšanās saiti" size="md" onPress={send} loading={busy === 'email'} disabled={!/.+@.+\..+/.test(email.trim())} testID="email-send" />
+            <Button label={tr('Send sign-in link', 'Sūtīt pieslēgšanās saiti')} size="md" onPress={send} loading={busy === 'email'} disabled={!/.+@.+\..+/.test(email.trim())} testID="email-send" />
           </View>
         )}
         {step === 'sent' && (
           <View style={styles.sent} accessibilityLiveRegion="polite">
-            <Text style={styles.sentTitle}>Pārbaudi e-pastu</Text>
-            <Text style={styles.sentBody}>Nosūtījām saiti uz {email.trim()}. Parole nav vajadzīga.</Text>
+            <Text style={styles.sentTitle}>{tr('Check your e-mail', 'Pārbaudi e-pastu')}</Text>
+            <Text style={styles.sentBody}>{tr(`We sent a link to ${email.trim()}. No password needed.`, `Nosūtījām saiti uz ${email.trim()}. Parole nav vajadzīga.`)}</Text>
             {devToken ? (
               <Pressable onPress={() => run('verify', () => api.verifyMagicLink(devToken))} accessibilityRole="button" testID="dev-open-link">
-                <Text style={styles.sentLink}>{busy === 'verify' ? 'Pieslēdzos…' : 'Atvērt saiti (izstrādes režīms)'}</Text>
+                <Text style={styles.sentLink}>{busy === 'verify' ? tr('Signing in…', 'Pieslēdzos…') : tr('Open the link (development mode)', 'Atvērt saiti (izstrādes režīms)')}</Text>
               </Pressable>
             ) : (
               <Pressable onPress={() => setStep('edit')} accessibilityRole="button">
-                <Text style={styles.sentLink}>Mainīt e-pastu vai sūtīt vēlreiz</Text>
+                <Text style={styles.sentLink}>{tr('Change the e-mail or send again', 'Mainīt e-pastu vai sūtīt vēlreiz')}</Text>
               </Pressable>
             )}
           </View>
@@ -128,13 +130,15 @@ export default function Login() {
         )}
       </View>
       <Text style={styles.legal}>
-        Jau ir konts? Tās pašas pogas tevi pieslēgs.{'\n'}Turpinot tu piekrīti{' '}
-        <Text style={styles.legalLink} onPress={() => Linking.openURL(TERMS_URL)} accessibilityRole="link">
-          lietošanas noteikumiem
+        {tr('Already have an account? The same buttons will sign you in.', 'Jau ir konts? Tās pašas pogas tevi pieslēgs.')}
+        {'\n'}
+        {tr('By continuing you agree to the', 'Turpinot tu piekrīti')}{' '}
+        <Text style={styles.legalLink} onPress={() => Linking.openURL(termsUrl())} accessibilityRole="link">
+          {tr('terms of use', 'lietošanas noteikumiem')}
         </Text>{' '}
-        un{' '}
-        <Text style={styles.legalLink} onPress={() => Linking.openURL(PRIVACY_URL)} accessibilityRole="link">
-          privātuma politikai
+        {tr('and the', 'un')}{' '}
+        <Text style={styles.legalLink} onPress={() => Linking.openURL(privacyUrl())} accessibilityRole="link">
+          {tr('privacy policy', 'privātuma politikai')}
         </Text>
         .
       </Text>

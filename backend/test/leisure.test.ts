@@ -4,7 +4,7 @@ import { afterAll, beforeAll, beforeEach, describe, expect, it, vi } from 'vites
 import type { LeisureResponse, Pantry, Tip } from '../../shared/api';
 import { anthropicAi } from '../src/ai';
 import type { ClaudeClient } from '../src/ai/claude';
-import { claudeLeisureEngine, validateListings, type LeisureQuery, type RawListing } from '../src/ai/leisure';
+import { claudeLeisureEngine, curatedResult, validateListings, type LeisureQuery, type RawListing } from '../src/ai/leisure';
 import { fakeTip, pantryPicks } from '../src/ai/tone-templates';
 import type { ToneInput } from '../src/ai/tone-types';
 import { EMPTY_HISTORY } from '../src/ai/tone-types';
@@ -44,6 +44,7 @@ const cinemaQ: LeisureQuery = {
   city: 'Rīga',
   now: NOW,
   ...leisureWindow('Europe/Riga', NOW, 'today'),
+  lang: 'lv',
 };
 const item = (over: Partial<RawListing>): RawListing => ({
   title: 'Filma',
@@ -143,6 +144,7 @@ describe('Claude leisure engine (stubbed client)', () => {
 describe('pantry-aware tip templates', () => {
   const base: ToneInput = {
     date: '2026-10-02',
+    lang: 'lv',
     sex: 'f',
     tone: 'plan',
     modifiers: { softer: false, social: false, warm: false },
@@ -268,5 +270,85 @@ describe('pantry and leisure routes', () => {
       last = (await call({ method: 'POST', url: '/v1/leisure/suggest', payload: { kind: 'book', genre: 'novel' } })).statusCode;
     }
     expect(last).toBe(429);
+  });
+
+  it('answers in English for an app that sends Accept-Language: en', async () => {
+    const lv = await user();
+    const call: typeof lv = (opts) => lv({ ...opts, headers: { ...(opts.headers ?? {}), 'accept-language': 'en' } });
+    await call({ method: 'PUT', url: '/v1/me/city', payload: { city: 'Rīga' } });
+
+    const scan = await call({ method: 'POST', url: '/v1/pantry/scan', payload: { imageBase64: JPEG_BASE64 } });
+    expect(scan.json().items).toEqual(['eggs', 'milk', 'oats', 'apples', 'carrots', 'cheese']);
+
+    const cinema = (await call({ method: 'POST', url: '/v1/leisure/suggest', payload: { kind: 'movie', genre: 'comedy', where: 'cinema' } })).json() as LeisureResponse;
+    expect(cinema.live).toBe(true);
+    expect(cinema.items.map((i) => i.title)).toEqual(['Evening screening: Comedy']);
+    expect(cinema.items[0]).toMatchObject({ subtitle: 'Director C, 2026', description: 'A screening later this evening.', venue: 'Kino A' });
+    expect(cinema.city).toBe('Rīga'); // place names stay Latvian
+
+    const event = (await call({ method: 'POST', url: '/v1/leisure/suggest', payload: { kind: 'event', genre: 'concert' } })).json() as LeisureResponse;
+    expect(event.items.map((i) => i.title)).toEqual(['Concert Rīga']);
+    expect(event.items[0]!.description).toBe('A calm event for the evening.');
+
+    const books = (await call({ method: 'POST', url: '/v1/leisure/suggest', payload: { kind: 'book', genre: 'crime' } })).json() as LeisureResponse;
+    expect(books.live).toBe(false);
+    expect(books.items.map((i) => i.title)).toContain('Murder on the Orient Express');
+    expect(books.items[0]!.description).toMatch(/^Ask at a library or bookshop/);
+
+    const ideas = (await call({ method: 'POST', url: '/v1/leisure/suggest', payload: { kind: 'movie', genre: 'family', where: 'any' } })).json() as LeisureResponse;
+    expect(ideas.items.map((i) => i.title)).toEqual(['Paddington 2', 'Film night at home']);
+    expect(ideas.items[1]!.description).toContain('(family)');
+    expect(JSON.stringify([cinema.items, event.items.map((i) => i.description), books.items.map((i) => i.description), ideas])).not.toMatch(/[āčēģķļņšūž]/i);
+
+    // The same search in Latvian is its own cache row: the English description is not served to a Latvian app.
+    const again = (await lv({ method: 'POST', url: '/v1/leisure/suggest', payload: { kind: 'movie', genre: 'comedy', where: 'cinema' }, headers: { 'accept-language': 'lv' } })).json() as LeisureResponse;
+    expect(again.items.map((i) => i.title)).toEqual(['Vakara seanss: Komēdija']);
+  });
+});
+
+describe('curated ideas in English', () => {
+  it('writes the note and the ideas in English, and never invents timed events', () => {
+    const q: LeisureQuery = { ...cinemaQ, kind: 'event', genre: 'concert', where: null, lang: 'en' };
+    const empty = curatedResult(q, 'live_empty');
+    expect(empty.live).toBe(false);
+    expect(empty.note).toBe('We did not find matching listings with a time and a link just now, so here are ideas without a set time.');
+    expect(empty.items.map((i) => i.title)).toEqual(['A walk in the park or along the waterfront', 'A visit to the library']);
+    expect(empty.items.every((i) => i.startsAt === null && i.provider === 'idea' && i.subtitle === 'Rīga')).toBe(true);
+    expect(curatedResult(q, 'unavailable').note).toMatch(/could not be loaded/);
+    expect(curatedResult({ ...q, kind: 'book', genre: 'latvian' }, 'offline')).toMatchObject({ note: null, items: [{ title: 'Soviet Milk (Mātes piens)', subtitle: 'Nora Ikstena' }, { title: 'Paisums' }, { title: 'Mērnieku laiki' }] });
+    // Latvian stays as it was.
+    expect(curatedResult({ ...q, lang: 'lv' }, 'unavailable').note).toMatch(/neizdevās/);
+  });
+
+  it('asks Claude for English descriptions', async () => {
+    const create = vi.fn();
+    const client = { beta: { messages: { create } } } as unknown as ClaudeClient;
+    const usage = { input_tokens: 900, output_tokens: 200, cache_read_input_tokens: 0, cache_creation_input_tokens: 0, iterations: [] };
+    for (const lang of ['en', 'lv'] as const) {
+      create
+        .mockResolvedValueOnce({
+          model: 'claude-opus-5-5',
+          stop_reason: 'end_turn',
+          content: [
+            { type: 'web_search_tool_result', tool_use_id: 't1', content: [{ type: 'web_search_result', url: 'https://kino.lv/filma/a-2026', title: 'Kino', encrypted_content: 'x', page_age: null }] },
+            { type: 'text', text: 'A, Kino, 20:00, https://kino.lv/filma/a-2026', citations: [] },
+          ],
+          usage,
+        })
+        .mockResolvedValueOnce({
+          model: 'claude-opus-5-5',
+          stop_reason: 'end_turn',
+          stop_details: null,
+          content: [{ type: 'text', text: JSON.stringify({ items: [item({ title: 'A', description: 'A light comedy for tonight.' })] }) }],
+          usage,
+        });
+      const res = await claudeLeisureEngine(client, 'claude-opus-5-5').suggest({ ...cinemaQ, lang }, log);
+      expect(res.items.map((i) => i.title)).toEqual(['A']);
+    }
+    const system = (n: number) => create.mock.calls[n]![0].system[0].text as string;
+    expect(system(1)).toContain('sentence in English');
+    expect(system(3)).toContain('sentence in Latvian');
+    expect(system(0)).toBe(system(2)); // the search prompt does not depend on the language
+    expect(create.mock.calls[0]![0].messages[0].content).toContain('Comedy (Komēdija)');
   });
 });

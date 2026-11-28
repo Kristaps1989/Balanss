@@ -45,7 +45,9 @@ describe('export', () => {
     expect(data.account.email).toBe(ILZE_EMAIL);
     expect(data.profile.firstName).toBe('Ilze');
     expect(data.targets.kcal).toBe(1750);
-    expect(data.personality.answers).toHaveLength(20);
+    expect(data.personality.answers).toHaveLength(10);
+    expect(data.account.language).toBe("lv");
+    expect(data.format).toBe("zestwell-export-v1");
     expect(data.meals.length).toBeGreaterThan(40);
     expect(data.meals.find((m: { date: string; type: string }) => m.date === TODAY && m.type === 'lunch').items).toHaveLength(4);
     expect(data.water).toHaveLength(29);

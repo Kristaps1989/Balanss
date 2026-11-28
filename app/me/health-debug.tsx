@@ -8,7 +8,8 @@ import { Screen } from '@/components/Screen';
 import { Loading } from '@/components/States';
 import { formatNumber } from '@/lib/format';
 import { health } from '@/lib/health';
-import { lastSyncError, syncHealth, syncProfile } from '@/lib/services';
+import { getLang, tr } from '@/lib/i18n';
+import { lastSyncError, syncHealth, syncProfile, syncVia } from '@/lib/services';
 import { useToday } from '@/lib/today';
 import { colors, fonts, radius, type, themed } from '@/theme';
 
@@ -24,18 +25,24 @@ export default function HealthDebug() {
   const report = useQuery({
     queryKey: ['health-diagnostics'],
     queryFn: async () => {
-      const ok = await syncHealth(qc, syncProfile(me.data?.profile), true);
+      const ok = await syncHealth(qc, syncProfile(me.data?.profile), true, syncVia(me.data?.devices));
       const err = lastSyncError();
-      const line = ok ? 'Sinhronizācija: izdevās' : err ? `Sinhronizācija NEIZDEVĀS: ${err}` : 'Sinhronizācija: nav ko sūtīt (nav atļauju vai Health Connect nav pieejams)';
+      const line = ok
+        ? tr('Sync: done', 'Sinhronizācija: izdevās')
+        : err
+          ? tr(`Sync DID NOT COMPLETE: ${err}`, `Sinhronizācija NEIZDEVĀS: ${err}`)
+          : tr('Sync: nothing to send (no permissions, or Health Connect is not available)', 'Sinhronizācija: nav ko sūtīt (nav atļauju vai Health Connect nav pieejams)');
       return `${line}\n${await health.diagnostics()}`;
     },
     staleTime: 0,
     gcTime: 0,
   });
+  const steps = mv.data ? formatNumber(mv.data.today.steps.value) : '…';
+  const lastSync = me.data?.devices.lastSyncAt ? new Date(me.data.devices.lastSyncAt).toLocaleString(getLang() === 'lv' ? 'lv-LV' : 'en-GB') : '—';
   const text = [
     `ZestWell ${date}`,
-    `Saglabāts serverī šodien: ${mv.data ? formatNumber(mv.data.today.steps.value) : '…'} soļi`,
-    `Pēdējā sinhronizācija: ${me.data?.devices.lastSyncAt ? new Date(me.data.devices.lastSyncAt).toLocaleString('lv-LV') : '—'}`,
+    tr(`Saved on the server today: ${steps} steps`, `Saglabāts serverī šodien: ${steps} soļi`),
+    tr(`Last sync: ${lastSync}`, `Pēdējā sinhronizācija: ${lastSync}`),
     '',
     report.data ?? '',
   ].join('\n');
@@ -46,21 +53,26 @@ export default function HealthDebug() {
         <BackButton />
       </View>
       <Text style={type.h2} accessibilityRole="header">
-        Health Connect diagnostika
+        {tr('Health Connect diagnostics', 'Health Connect diagnostika')}
       </Text>
-      <Text style={type.secondary}>Kas Health Connect ir ierakstīts par šodienu un vakardienu — pa lietotnēm un ierīcēm. Nosūti šo tekstu, ja soļi nesakrīt ar pulksteņa lietotni.</Text>
+      <Text style={type.secondary}>
+        {tr(
+          'What Health Connect holds for today and yesterday — by app and device. Send this text if your steps differ from the watch app.',
+          'Kas Health Connect ir ierakstīts par šodienu un vakardienu — pa lietotnēm un ierīcēm. Nosūti šo tekstu, ja soļi nesakrīt ar pulksteņa lietotni.',
+        )}
+      </Text>
       {report.isPending ? (
-        <Loading label="Sinhronizēju un lasu Health Connect…" />
+        <Loading label={tr('Syncing and reading Health Connect…', 'Sinhronizēju un lasu Health Connect…')} />
       ) : (
         <View style={styles.box}>
           <Text style={styles.mono} selectable>
-            {report.isError ? `Neizdevās nolasīt: ${String(report.error)}` : text}
+            {report.isError ? tr(`Could not read: ${String(report.error)}`, `Neizdevās nolasīt: ${String(report.error)}`) : text}
           </Text>
         </View>
       )}
       <View style={{ flexDirection: 'row', gap: 8 }}>
-        <Button label="Atjaunot" variant="light" size="md" onPress={() => report.refetch()} disabled={report.isFetching} style={{ flex: 1 }} />
-        <Button label="Nosūtīt" icon="arrowRight" size="md" onPress={() => Share.share({ message: text })} disabled={!report.data} style={{ flex: 1 }} />
+        <Button label={tr('Refresh', 'Atjaunot')} variant="light" size="md" onPress={() => report.refetch()} disabled={report.isFetching} style={{ flex: 1 }} />
+        <Button label={tr('Send', 'Nosūtīt')} icon="arrowRight" size="md" onPress={() => Share.share({ message: text })} disabled={!report.data} style={{ flex: 1 }} />
       </View>
     </Screen>
   );

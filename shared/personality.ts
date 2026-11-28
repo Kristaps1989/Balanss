@@ -1,56 +1,60 @@
 import type { PersonalityLevels, Sex, ToneStyle, Trait, TraitLevel } from './api';
+import { pick, type Lang, type Loc } from './i18n';
 
 /**
- * Short Big Five questionnaire: 20 statements, 4 per trait, 5-point scale.
- * Original Latvian wording in the style of public-domain IPIP items.
- * Not a clinical or diagnostic instrument.
+ * Short Big Five questionnaire: 10 statements, 2 per trait (one of them reverse-keyed),
+ * 5-point scale — the size of the BFI-10. Original wording in the style of public-domain
+ * IPIP items. Not a clinical or diagnostic instrument.
  * `key: -1` items are reverse-scored (6 − answer).
+ *
+ * Until 2026-11 the test had 20 statements; profiles stored from it keep their 20 answers
+ * and their scores (`validateAnswers` only accepts the current length for new submissions).
  */
 export interface PersonalityItem {
   trait: Trait;
   key: 1 | -1;
-  text: string;
+  text: Loc;
 }
 
 export const PERSONALITY_ITEMS: PersonalityItem[] = [
-  { trait: 'conscientiousness', key: 1, text: 'Man patīk, ja lietas ir kārtībā un iepriekš saplānotas.' },
-  { trait: 'emotionalStability', key: -1, text: 'Es mēdzu uztraukties par sīkumiem.' },
-  { trait: 'openness', key: 1, text: 'Man patīk izmēģināt jaunus ēdienus un idejas.' },
-  { trait: 'extraversion', key: 1, text: 'Kompānijā es jūtos kā zivs ūdenī.' },
-  { trait: 'agreeableness', key: 1, text: 'Man rūp, kā jūtas cilvēki man apkārt.' },
-  { trait: 'conscientiousness', key: -1, text: 'Man mēdz pietrūkt plāna, un es daru, kā sanāk.' },
-  { trait: 'emotionalStability', key: 1, text: 'Stresa brīžos es parasti saglabāju mieru.' },
-  { trait: 'openness', key: -1, text: 'Man labāk patīk ierastais nekā jaunais.' },
-  { trait: 'extraversion', key: -1, text: 'Man labāk patīk palikt fonā, nevis uzmanības centrā.' },
-  { trait: 'agreeableness', key: -1, text: 'Citu cilvēku problēmas mani īpaši neinteresē.' },
-  { trait: 'conscientiousness', key: 1, text: 'Uzdevumus es parasti izdaru uzreiz, nevis atlieku.' },
-  { trait: 'emotionalStability', key: -1, text: 'Mans garastāvoklis bieži mainās.' },
-  { trait: 'openness', key: 1, text: 'Man ir bagāta iztēle.' },
-  { trait: 'extraversion', key: 1, text: 'Es viegli uzsāku sarunu ar nepazīstamiem cilvēkiem.' },
-  { trait: 'agreeableness', key: 1, text: 'Pat strīdā es cenšos atrast kopīgu valodu.' },
-  { trait: 'conscientiousness', key: -1, text: 'Es bieži aizmirstu nolikt lietas atpakaļ vietā.' },
-  { trait: 'emotionalStability', key: 1, text: 'Pēc sliktas dienas es ātri atgūstos.' },
-  { trait: 'openness', key: -1, text: 'Abstraktas idejas mani maz interesē.' },
-  { trait: 'extraversion', key: -1, text: 'Pēc ilga laika starp cilvēkiem man vajag pabūt vienatnē.' },
-  { trait: 'agreeableness', key: -1, text: 'Man ir grūti izrādīt līdzjūtību.' },
+  { trait: 'conscientiousness', key: 1, text: { en: 'I like things to be in order and planned ahead.', lv: 'Man patīk, ja lietas ir kārtībā un iepriekš saplānotas.' } },
+  { trait: 'emotionalStability', key: -1, text: { en: 'I tend to worry about small things.', lv: 'Es mēdzu uztraukties par sīkumiem.' } },
+  { trait: 'openness', key: 1, text: { en: 'I enjoy trying new foods and ideas.', lv: 'Man patīk izmēģināt jaunus ēdienus un idejas.' } },
+  { trait: 'extraversion', key: 1, text: { en: 'In a group of people I feel in my element.', lv: 'Kompānijā es jūtos kā zivs ūdenī.' } },
+  { trait: 'agreeableness', key: 1, text: { en: 'I care about how the people around me feel.', lv: 'Man rūp, kā jūtas cilvēki man apkārt.' } },
+  { trait: 'conscientiousness', key: -1, text: { en: 'I often have no plan and do things as they come.', lv: 'Man mēdz pietrūkt plāna, un es daru, kā sanāk.' } },
+  { trait: 'emotionalStability', key: 1, text: { en: 'In stressful moments I usually stay calm.', lv: 'Stresa brīžos es parasti saglabāju mieru.' } },
+  { trait: 'openness', key: -1, text: { en: 'I prefer the familiar to the new.', lv: 'Man labāk patīk ierastais nekā jaunais.' } },
+  { trait: 'extraversion', key: -1, text: { en: 'I would rather stay in the background than be the centre of attention.', lv: 'Man labāk patīk palikt fonā, nevis uzmanības centrā.' } },
+  { trait: 'agreeableness', key: -1, text: { en: 'The problems of other people do not interest me much.', lv: 'Citu cilvēku problēmas mani īpaši neinteresē.' } },
 ];
 
-export const LIKERT_LABELS = ['Pilnīgi nepiekrītu', 'Drīzāk nepiekrītu', 'Neitrāli', 'Drīzāk piekrītu', 'Pilnīgi piekrītu'];
+const LIKERT: Loc[] = [
+  { en: 'Strongly disagree', lv: 'Pilnīgi nepiekrītu' },
+  { en: 'Disagree', lv: 'Drīzāk nepiekrītu' },
+  { en: 'Neutral', lv: 'Neitrāli' },
+  { en: 'Agree', lv: 'Drīzāk piekrītu' },
+  { en: 'Strongly agree', lv: 'Pilnīgi piekrītu' },
+];
+export const likertLabels = (lang: Lang): string[] => LIKERT.map((l) => l[lang]);
 
 export const TRAITS: Trait[] = ['openness', 'conscientiousness', 'extraversion', 'agreeableness', 'emotionalStability'];
 
-export const TRAIT_LABEL: Record<Trait, string> = {
-  openness: 'Atvērtība',
-  conscientiousness: 'Apzinīgums',
-  extraversion: 'Ekstraversija',
-  agreeableness: 'Labvēlība',
-  emotionalStability: 'Emocionālā stabilitāte',
+const TRAIT_LABEL: Record<Trait, Loc> = {
+  openness: { en: 'Openness', lv: 'Atvērtība' },
+  conscientiousness: { en: 'Conscientiousness', lv: 'Apzinīgums' },
+  extraversion: { en: 'Extraversion', lv: 'Ekstraversija' },
+  agreeableness: { en: 'Agreeableness', lv: 'Labvēlība' },
+  emotionalStability: { en: 'Emotional stability', lv: 'Emocionālā stabilitāte' },
 };
 
-export const TRAIT_LABEL_SHORT: Record<Trait, string> = { ...TRAIT_LABEL, emotionalStability: 'Emoc. stabilitāte' };
+export const traitLabel = (trait: Trait, lang: Lang): string => TRAIT_LABEL[trait][lang];
+export const traitLabelShort = (trait: Trait, lang: Lang): string =>
+  trait === 'emotionalStability' ? pick(lang, 'Emot. stability', 'Emoc. stabilitāte') : TRAIT_LABEL[trait][lang];
 
-/** Level label; "Atvērtība/Labvēlība/…stabilitāte" are feminine, "Apzinīgums" masculine. */
-export function levelLabel(trait: Trait, level: TraitLevel): string {
+/** Level label. In Latvian "Atvērtība/Labvēlība/…stabilitāte" are feminine, "Apzinīgums" masculine. */
+export function levelLabel(trait: Trait, level: TraitLevel, lang: Lang): string {
+  if (lang === 'en') return level === 'low' ? 'Low' : level === 'high' ? 'High' : 'Medium';
   const masc = trait === 'conscientiousness';
   if (level === 'low') return masc ? 'Zems' : 'Zema';
   if (level === 'high') return masc ? 'Augsts' : 'Augsta';
@@ -76,7 +80,7 @@ export function validateAnswers(answers: unknown): answers is number[] {
 
 /** Mean 1..5 per trait (reverse keys applied), rounded to 2 decimals. */
 export function scoreAnswers(answers: number[]): Record<Trait, number> {
-  if (!validateAnswers(answers)) throw new Error('answers must be 20 integers 1..5');
+  if (!validateAnswers(answers)) throw new Error(`answers must be ${PERSONALITY_ITEMS.length} integers 1..5`);
   const acc = Object.fromEntries(TRAITS.map((t) => [t, [] as number[]])) as Record<Trait, number[]>;
   PERSONALITY_ITEMS.forEach((item, i) => acc[item.trait].push(item.key === 1 ? answers[i] : 6 - answers[i]));
   return Object.fromEntries(
@@ -129,18 +133,20 @@ export function effectiveTone(preference: 'auto' | ToneStyle, levels: Personalit
 }
 
 type Gendered = { f: string; m: string; x: string };
+type StyleKey = 'plan' | 'novelty' | 'social' | 'care' | 'balance';
 
-const PRIMARY: Record<'plan' | 'novelty' | 'social' | 'care' | 'balance', Gendered> = {
+const PRIMARY_LV: Record<StyleKey, Gendered> = {
   plan: { f: 'Plānotāja', m: 'Plānotājs', x: 'Plānotāja stils' },
   novelty: { f: 'Atklājēja', m: 'Atklājējs', x: 'Atklājēja stils' },
   social: { f: 'Enerģijas avots', m: 'Enerģijas avots', x: 'Enerģijas avots' },
   care: { f: 'Rūpju nesēja', m: 'Rūpju nesējs', x: 'Rūpju stils' },
   balance: { f: 'Līdzsvara meklētāja', m: 'Līdzsvara meklētājs', x: 'Līdzsvara stils' },
 };
+const PRIMARY_EN: Record<StyleKey, string> = { plan: 'Planner', novelty: 'Explorer', social: 'Energiser', care: 'Carer', balance: 'Balance seeker' };
 
-/** "Plānotāja ar maigu pieeju" etc. */
-export function styleName(levels: PersonalityLevels, sex: Sex): string {
-  const key =
+/** "Planner with a gentle approach" / "Plānotāja ar maigu pieeju". Computed when shown, so it follows the language. */
+export function styleName(levels: PersonalityLevels, sex: Sex, lang: Lang): string {
+  const key: StyleKey =
     levels.conscientiousness === 'high'
       ? 'plan'
       : levels.openness === 'high'
@@ -150,30 +156,44 @@ export function styleName(levels: PersonalityLevels, sex: Sex): string {
           : levels.agreeableness === 'high'
             ? 'care'
             : 'balance';
-  const noun = PRIMARY[key][sex];
+  const noun = lang === 'en' ? PRIMARY_EN[key] : PRIMARY_LV[key][sex];
   const modifier =
     levels.emotionalStability === 'low'
-      ? 'ar maigu pieeju'
+      ? pick(lang, 'with a gentle approach', 'ar maigu pieeju')
       : levels.emotionalStability === 'high'
-        ? 'ar mierīgu pieeju'
+        ? pick(lang, 'with a calm approach', 'ar mierīgu pieeju')
         : key !== 'novelty' && levels.openness === 'high'
-          ? 'ar zinātkāri'
-          : 'savā ritmā';
+          ? pick(lang, 'with curiosity', 'ar zinātkāri')
+          : pick(lang, 'at your own pace', 'savā ritmā');
   return `${noun} ${modifier}`;
 }
 
-/** "Tā mēs tev palīdzēsim" paragraph on the result screen. */
-export function styleDescription(levels: PersonalityLevels): string {
+/** "How we will help you" paragraph on the result screen. */
+export function styleDescription(levels: PersonalityLevels, lang: Lang): string {
   const tone = selectTone(levels);
   const mod = toneModifiers(levels);
+  const t = (en: string, lv: string) => pick(lang, en, lv);
   const parts: string[] = [];
-  if (tone === 'plan') parts.push('Tev patīk skaidrs plāns, tāpēc ieteikumi būs konkrēti — ar skaitļiem un vienu nākamo soli.');
-  else if (tone === 'novelty') parts.push('Tev patīk jaunais, tāpēc ieteikumi nāks ar idejām — jaunām receptēm, maršrutiem un mazām pārmaiņām.');
-  else if (tone === 'gentle') parts.push('Ieteikumi būs mierīgi un bez spiediena — viens mazs solis, kad tev der.');
-  else parts.push('Ieteikumi būs īsi un lietišķi — tikai tas, kas noder šodien.');
-  if (mod.softer) parts.push('Atgādinājumu būs maz un bez spiediena, un grūtāka diena nekad netiks izcelta kā neveiksme.');
-  else if (mod.social) parts.push('Ja gribēsi, ieteiksim arī kopīgas aktivitātes ar draugiem.');
-  else if (mod.warm) parts.push('Runāsim draudzīgi un ar sapratni.');
+  if (tone === 'plan')
+    parts.push(t('You like a clear plan, so tips will be specific — with numbers and one next step.', 'Tev patīk skaidrs plāns, tāpēc ieteikumi būs konkrēti — ar skaitļiem un vienu nākamo soli.'));
+  else if (tone === 'novelty')
+    parts.push(
+      t(
+        'You like new things, so tips will come with ideas — new recipes, routes and small changes.',
+        'Tev patīk jaunais, tāpēc ieteikumi nāks ar idejām — jaunām receptēm, maršrutiem un mazām pārmaiņām.',
+      ),
+    );
+  else if (tone === 'gentle') parts.push(t('Tips will be calm and without pressure — one small step, when it suits you.', 'Ieteikumi būs mierīgi un bez spiediena — viens mazs solis, kad tev der.'));
+  else parts.push(t('Tips will be short and practical — only what is useful today.', 'Ieteikumi būs īsi un lietišķi — tikai tas, kas noder šodien.'));
+  if (mod.softer)
+    parts.push(
+      t(
+        'Reminders will be few and without pressure, and a harder day will never be singled out as a setback.',
+        'Atgādinājumu būs maz un bez spiediena, un grūtāka diena nekad netiks izcelta kā neveiksme.',
+      ),
+    );
+  else if (mod.social) parts.push(t('If you like, we will also suggest things to do together with friends.', 'Ja gribēsi, ieteiksim arī kopīgas aktivitātes ar draugiem.'));
+  else if (mod.warm) parts.push(t('We will talk in a friendly and understanding way.', 'Runāsim draudzīgi un ar sapratni.'));
   return parts.join(' ');
 }
 
@@ -185,4 +205,4 @@ export function retestFrom(testedAt: Date): Date {
 }
 
 /** Answers that reproduce the CLAUDE.md sample user (C high, O medium, E low, A high, ES low). */
-export const SAMPLE_ANSWERS: number[] = [5, 4, 4, 2, 5, 1, 2, 3, 4, 1, 4, 4, 3, 2, 4, 2, 2, 3, 4, 2];
+export const SAMPLE_ANSWERS: number[] = [5, 4, 3, 2, 5, 1, 2, 3, 4, 1];

@@ -4,14 +4,16 @@ import { create } from 'zustand';
 
 import { setThemeName, type ThemeName } from '@/theme';
 
+import { tr } from './lang';
 import { secureStore } from './storage';
 
-/** Izskats: dark is the default; "Kā tālrunī" follows the phone's setting. */
+/** Appearance: dark is the default; "Same as phone" follows the phone's setting. */
 export type ThemePref = 'dark' | 'light' | 'system';
-export const THEME_PREFS: { value: ThemePref; label: string }[] = [
-  { value: 'dark', label: 'Tumšs' },
-  { value: 'light', label: 'Gaišs' },
-  { value: 'system', label: 'Kā tālrunī' },
+/** A function, not a constant: the labels follow the app language (see lib/i18n.ts). */
+export const themePrefs = (): { value: ThemePref; label: string }[] => [
+  { value: 'dark', label: tr('Dark', 'Tumšs') },
+  { value: 'light', label: tr('Light', 'Gaišs') },
+  { value: 'system', label: tr('Same as phone', 'Kā tālrunī') },
 ];
 
 const KEY = 'balanss.theme';

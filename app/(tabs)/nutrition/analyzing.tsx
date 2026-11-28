@@ -9,10 +9,15 @@ import { keys } from '@/api/hooks';
 import { Button } from '@/components/Button';
 import { IconButton } from '@/components/Header';
 import { Icon } from '@/components/Icon';
+import { loc, tr } from '@/lib/i18n';
 import { useMealDraft } from '@/lib/mealDraft';
 import { colors, fonts, type, themed } from '@/theme';
 
-const STEPS = ['Atpazīstu produktus', 'Novērtēju porcijas', 'Rēķinu uzturvērtību'];
+const STEPS = [
+  { en: 'Recognising the foods', lv: 'Atpazīstu produktus' },
+  { en: 'Estimating the portions', lv: 'Novērtēju porcijas' },
+  { en: 'Working out the nutrition', lv: 'Rēķinu uzturvērtību' },
+];
 
 /** Foto · analizēju (prototype: Food-Analyzing.dc.html). */
 export default function Analyzing() {
@@ -61,8 +66,8 @@ export default function Analyzing() {
   if (!photo) {
     return (
       <View style={[styles.body, { paddingTop: insets.top + 40 }]}>
-        <Text style={type.h1}>Nav foto</Text>
-        <Button label="Atpakaļ uz kameru" onPress={() => router.replace('/nutrition/camera')} />
+        <Text style={type.h1}>{tr('No photo', 'Nav foto')}</Text>
+        <Button label={tr('Back to the camera', 'Atpakaļ uz kameru')} onPress={() => router.replace('/nutrition/camera')} />
       </View>
     );
   }
@@ -73,28 +78,31 @@ export default function Analyzing() {
   return (
     <View style={styles.root} testID="analyzing">
       <View style={styles.photo}>
-        <Image source={{ uri: photo.uri }} style={StyleSheet.absoluteFill} resizeMode="cover" accessibilityLabel="Maltītes foto" />
+        <Image source={{ uri: photo.uri }} style={StyleSheet.absoluteFill} resizeMode="cover" accessibilityLabel={tr('Meal photo', 'Maltītes foto')} />
         {!done && !error && <Animated.View style={[styles.scan, { transform: [{ translateY }] }]} />}
         <View style={{ position: 'absolute', left: 16, top: insets.top + 12 }}>
-          <IconButton icon="close" label="Atcelt" color={colors.white} bg="rgba(0,0,0,0.45)" size={20} onPress={() => router.dismissTo('/nutrition')} />
+          <IconButton icon="close" label={tr('Cancel', 'Atcelt')} color={colors.white} bg="rgba(0,0,0,0.45)" size={20} onPress={() => router.dismissTo('/nutrition')} />
         </View>
       </View>
       <View style={[styles.body, { paddingBottom: Math.max(insets.bottom, 16) + 24 }]}>
         {error ? (
           <>
-            <Text style={type.h1}>{quotaExceeded ? 'Šodienas limits sasniegts' : 'Neizdevās analizēt'}</Text>
+            <Text style={type.h1}>{quotaExceeded ? tr("Today's limit reached", 'Šodienas limits sasniegts') : tr("Couldn't analyse the photo", 'Neizdevās analizēt')}</Text>
             <Text style={[type.secondary, { fontSize: 16, lineHeight: 22 }]}>
               {quotaExceeded
-                ? 'Bezmaksas versijā ir 3 foto analīzes dienā. Maltīti vari pievienot ar tekstu vai no iecienītajiem.'
-                : 'Pārbaudi savienojumu un mēģini vēlreiz, vai pievieno maltīti ar tekstu.'}
+                ? tr(
+                    'The free version includes 3 photo analyses a day. You can still add your meal as text or from your favourites.',
+                    'Bezmaksas versijā ir 3 foto analīzes dienā. Maltīti vari pievienot ar tekstu vai no iecienītajiem.',
+                  )
+                : tr('Check your connection and try again, or add your meal as text.', 'Pārbaudi savienojumu un mēģini vēlreiz, vai pievieno maltīti ar tekstu.')}
             </Text>
             <View style={{ flex: 1 }} />
             {quotaExceeded ? (
-              <Button label="ZestWell Pro — foto bez limita" variant="accent" onPress={() => router.push('/me/pro')} />
+              <Button label={tr('ZestWell Pro — unlimited photos', 'ZestWell Pro — foto bez limita')} variant="accent" onPress={() => router.push('/me/pro')} />
             ) : (
-              <Button label="Mēģināt vēlreiz" onPress={() => setAttempt((a) => a + 1)} />
+              <Button label={tr('Try again', 'Mēģināt vēlreiz')} onPress={() => setAttempt((a) => a + 1)} />
             )}
-            <Button label="Pievienot ar tekstu" variant="light" onPress={() => router.replace('/food-add')} />
+            <Button label={tr('Add as text', 'Pievienot ar tekstu')} variant="light" onPress={() => router.replace('/food-add')} />
           </>
         ) : (
           <>
@@ -104,25 +112,25 @@ export default function Analyzing() {
               ))}
             </View>
             <Text style={type.h1} accessibilityLiveRegion="polite">
-              {done ? 'Gatavs' : 'Analizēju…'}
+              {done ? tr('Done', 'Gatavs') : tr('Analysing…', 'Analizēju…')}
             </Text>
             <View style={{ gap: 10 }}>
               {STEPS.map((s, i) => {
                 const ok = tick > i;
                 return (
-                  <View key={s} style={styles.step}>
+                  <View key={s.en} style={styles.step}>
                     {ok ? <Icon name="check" color={colors.ink} size={20} /> : <View style={styles.pending} />}
-                    <Text style={[styles.stepText, { color: ok ? colors.ink : colors.muted }]}>{s}</Text>
+                    <Text style={[styles.stepText, { color: ok ? colors.ink : colors.muted }]}>{loc(s)}</Text>
                   </View>
                 );
               })}
             </View>
             <View style={{ flex: 1 }} />
             {done ? (
-              <Button label="Skatīt rezultātu" onPress={() => router.replace('/nutrition/result')} testID="see-result" />
+              <Button label={tr('See the result', 'Skatīt rezultātu')} onPress={() => router.replace('/nutrition/result')} testID="see-result" />
             ) : (
               <View style={styles.wait}>
-                <Text style={type.caption}>Parasti tas aizņem pāris sekundes</Text>
+                <Text style={type.caption}>{tr('This usually takes a few seconds', 'Parasti tas aizņem pāris sekundes')}</Text>
               </View>
             )}
           </>

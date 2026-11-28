@@ -113,6 +113,7 @@ export async function loadAnalysisInput(db: Db, user: UserRow, date: string, car
     });
   }
   return {
+    lang: user.lang,
     end,
     days,
     nights: nights.map((n) => ({ date: n.date, bedtime: n.bedtime, totalMin: n.totalMin })),

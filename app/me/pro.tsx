@@ -9,6 +9,7 @@ import { IconButton } from '@/components/Header';
 import { Icon } from '@/components/Icon';
 import { Screen } from '@/components/Screen';
 import { billingAvailable, loadOffers, purchase, restore, type PlanId } from '@/lib/billing';
+import { tr } from '@/lib/i18n';
 import { colors, fonts, radius, type, themed } from '@/theme';
 
 /** ZestWell Pro (prototype: Pro.dc.html). */
@@ -19,7 +20,7 @@ export default function Pro() {
   const [plan, setPlan] = useState<PlanId>('year');
   const [busy, setBusy] = useState(false);
   const [msg, setMsg] = useState<string | null>(null);
-  const price = (id: PlanId) => offers.data?.find((o) => o.id === id)?.price ?? (id === 'year' ? '€49/gadā' : '€5,99/mēn.');
+  const price = (id: PlanId) => offers.data?.find((o) => o.id === id)?.price ?? (id === 'year' ? tr('€49/year', '€49/gadā') : tr('€5.99/month', '€5,99/mēn.'));
   const isPro = me.data?.plan === 'pro';
 
   const buy = async () => {
@@ -27,7 +28,7 @@ export default function Pro() {
     setMsg(null);
     try {
       if (await purchase(userId, plan)) {
-        setMsg('Paldies! Pro aktivizēsies pēc brīža.');
+        setMsg(tr('Thank you! Pro will be active in a moment.', 'Paldies! Pro aktivizēsies pēc brīža.'));
         // The webhook updates the plan server-side; poll briefly.
         for (let i = 0; i < 5; i++) {
           await new Promise((r) => setTimeout(r, 2000));
@@ -36,40 +37,43 @@ export default function Pro() {
         }
       }
     } catch {
-      setMsg('Neizdevās pabeigt pirkumu. Nauda netika noņemta — mēģini vēlreiz.');
+      setMsg(tr('The purchase did not go through. No money was taken — please try again.', 'Neizdevās pabeigt pirkumu. Nauda netika noņemta — mēģini vēlreiz.'));
     } finally {
       setBusy(false);
     }
   };
 
   const plans: { id: PlanId; name: string; sub: string }[] = [
-    { id: 'year', name: 'Gada', sub: '≈ €4,08 mēnesī · ietaupi 32%' },
-    { id: 'month', name: 'Mēneša', sub: 'Maksā pa mēnesim' },
+    { id: 'year', name: tr('Yearly', 'Gada'), sub: tr('≈ €4.08 a month · save 32%', '≈ €4,08 mēnesī · ietaupi 32%') },
+    { id: 'month', name: tr('Monthly', 'Mēneša'), sub: tr('Pay month by month', 'Maksā pa mēnesim') },
   ];
 
   return (
     <Screen gap={16} testID="pro">
       <View style={{ alignItems: 'flex-end' }}>
-        <IconButton icon="close" label="Aizvērt" bg={colors.chip} size={20} onPress={() => router.back()} />
+        <IconButton icon="close" label={tr('Close', 'Aizvērt')} bg={colors.chip} size={20} onPress={() => router.back()} />
       </View>
       <View style={{ gap: 8 }}>
         <Text style={styles.h1} accessibilityRole="header">
           ZestWell Pro
         </Text>
         <Text style={[type.secondary, { fontSize: 16, lineHeight: 23 }]}>
-          Bezmaksas versija ir pilnvērtīga. Pro — ja gribi fotografēt katru maltīti un saņemt vairāk ideju.
+          {tr(
+            'The free version is complete on its own. Pro is for when you want to photograph every meal and get more ideas.',
+            'Bezmaksas versija ir pilnvērtīga. Pro — ja gribi fotografēt katru maltīti un saņemt vairāk ideju.',
+          )}
         </Text>
       </View>
       <View style={{ flexDirection: 'row', gap: 10 }}>
         <View style={[styles.col, { backgroundColor: colors.card }]}>
-          <Text style={[styles.colTitle, { color: colors.text2 }]}>Bezmaksas</Text>
-          {['3 foto analīzes dienā', 'Ierīču sinhronizācija', 'Ieteikumi tavā stilā'].map((t) => (
+          <Text style={[styles.colTitle, { color: colors.text2 }]}>{tr('Free', 'Bezmaksas')}</Text>
+          {[tr('3 photo analyses a day', '3 foto analīzes dienā'), tr('Device sync', 'Ierīču sinhronizācija'), tr('Tips in your style', 'Ieteikumi tavā stilā')].map((t) => (
             <Feature key={t} text={t} color={colors.moveDeep} />
           ))}
         </View>
         <View style={[styles.col, { backgroundColor: colors.accentSoft, borderColor: colors.accent, borderWidth: 1.5 }]}>
           <Text style={[styles.colTitle, { color: colors.accentDeep }]}>Pro</Text>
-          {['Foto bez limita', 'Nedēļas AI kopsavilkums', 'Receptes tavam mērķim'].map((t) => (
+          {[tr('Unlimited photos', 'Foto bez limita'), tr('Weekly AI summary', 'Nedēļas AI kopsavilkums'), tr('Recipes for your goal', 'Receptes tavam mērķim')].map((t) => (
             <Feature key={t} text={t} color={colors.accentText} />
           ))}
         </View>
@@ -77,10 +81,10 @@ export default function Pro() {
       {isPro ? (
         <View style={styles.active}>
           <Icon name="check" color={colors.moveDeep} />
-          <Text style={styles.activeText}>Tev ir ZestWell Pro. Paldies!</Text>
+          <Text style={styles.activeText}>{tr('You have ZestWell Pro. Thank you!', 'Tev ir ZestWell Pro. Paldies!')}</Text>
         </View>
       ) : (
-        <View style={{ gap: 10 }} accessibilityRole="radiogroup" accessibilityLabel="Plāns">
+        <View style={{ gap: 10 }} accessibilityRole="radiogroup" accessibilityLabel={tr('Plan', 'Plāns')}>
           {plans.map((p) => {
             const on = plan === p.id;
             return (
@@ -106,14 +110,22 @@ export default function Pro() {
         <View style={{ gap: 6 }}>
           {msg && <Text style={styles.msg}>{msg}</Text>}
           <Button
-            label={billingAvailable ? (plan === 'year' ? 'Turpināt ar gada plānu' : 'Turpināt ar mēneša plānu') : 'Maksājumi drīzumā'}
+            label={
+              billingAvailable
+                ? plan === 'year'
+                  ? tr('Continue with the yearly plan', 'Turpināt ar gada plānu')
+                  : tr('Continue with the monthly plan', 'Turpināt ar mēneša plānu')
+                : tr('Payments coming soon', 'Maksājumi drīzumā')
+            }
             onPress={buy}
             loading={busy}
             disabled={!billingAvailable}
           />
-          <Button label="Varbūt vēlāk" variant="ghost" size="md" onPress={() => router.back()} />
-          {billingAvailable && <Button label="Atjaunot pirkumus" variant="ghost" size="sm" onPress={() => restore(userId).then(() => me.refetch())} />}
-          <Text style={[type.caption, { textAlign: 'center' }]}>Atcelt var jebkurā brīdī iestatījumos.</Text>
+          <Button label={tr('Maybe later', 'Varbūt vēlāk')} variant="ghost" size="md" onPress={() => router.back()} />
+          {billingAvailable && (
+            <Button label={tr('Restore purchases', 'Atjaunot pirkumus')} variant="ghost" size="sm" onPress={() => restore(userId).then(() => me.refetch())} />
+          )}
+          <Text style={[type.caption, { textAlign: 'center' }]}>{tr('You can cancel at any time in settings.', 'Atcelt var jebkurā brīdī iestatījumos.')}</Text>
         </View>
       )}
     </Screen>

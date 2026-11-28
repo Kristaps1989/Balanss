@@ -109,6 +109,26 @@ describe('push scheduler', () => {
     expect(r.pushes[0]).toMatchObject({ kind: 'water', title: 'ZestWell', body: 'Ja ērti, iedzer malku ūdens. Nekas nav nokavēts.' });
   });
 
+  it('writes the reminders in English for a user whose app is in English', async () => {
+    await db.update(users).set({ lang: 'en' }).where(eq(users.email, ILZE_EMAIL));
+    let r = await at('19:00');
+    expect(r.pushes[0]).toMatchObject({ kind: 'water', title: 'Water: 1.2 of 2.3 l', body: "One glass now — and by 20:00 you'll be at 1.7 l." });
+    expect(ctx.push.sent.at(-1)).toMatchObject({ to: TOKEN, title: 'Water: 1.2 of 2.3 l' });
+    r = await at('19:30');
+    expect(r.pushes[0]).toMatchObject({ kind: 'food', title: 'Dinner' });
+    expect(r.pushes[0]!.body).toMatch(/^Dinner isn't logged yet\. A quick option: .+\. One photo — and the plan is complete\.$/);
+    r = await at('22:15');
+    expect(r.pushes[0]).toMatchObject({
+      kind: 'sleep',
+      title: 'Sleep window 23:00–23:30',
+      body: 'Plan: devices away now, tea at 22:30, in bed at 23:00. That gets you 7 h 30 min of sleep.',
+    });
+    // The pre-generated tip of the day is English as well.
+    await at('05:00');
+    const [tip] = await db.select().from(tips).where(eq(tips.date, TODAY));
+    expect(tip!.body).toMatch(/so far, 42 g to go/);
+  });
+
   it('works in the token’s time zone', async () => {
     await setup('America/New_York');
     // 19:00 in Riga is 12:00 in New York: nothing due.

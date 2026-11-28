@@ -29,7 +29,7 @@ function mediaType(b64: string): 'image/jpeg' | 'image/png' | 'image/webp' | nul
   return null;
 }
 
-/** Pantry ("Kas ir mājās") and free-time suggestions ("Brīvais laiks"). */
+/** Pantry ("What's at home" / "Kas ir mājās") and free-time suggestions ("Free time" / "Brīvais laiks"), in the user's language. */
 export const leisureRoutes: FastifyPluginAsync = async (app) => {
   const { db } = app.deps;
 
@@ -45,7 +45,8 @@ export const leisureRoutes: FastifyPluginAsync = async (app) => {
     const { imageBase64 } = parse(ScanBody, req.body);
     const type = mediaType(imageBase64);
     if (!type) throw badRequest('unsupported_image', 'Use a JPEG, PNG or WebP photo');
-    return { items: await app.deps.ai.food.scanPantry(imageBase64, type, req.log) };
+    const user = await getUser(db, req.userId);
+    return { items: await app.deps.ai.food.scanPantry(imageBase64, type, req.log, user.lang) };
   });
 
   app.post('/leisure/suggest', async (req): Promise<LeisureResponse> => {

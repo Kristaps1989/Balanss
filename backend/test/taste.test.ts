@@ -9,6 +9,7 @@ import { rankFoods } from '../src/services/taste';
 
 const base: ToneInput = {
   date: '2026-10-05',
+  lang: 'lv',
   sex: 'f',
   tone: 'plan',
   modifiers: { softer: false, social: false, warm: false },
@@ -60,6 +61,20 @@ describe('taste profile', () => {
     expect(fakePushCopy('food', { ...base, likedFoods: [] }, 'lunch').body).toMatch(/biezpiens vai jogurts/);
   });
 
+  it('English: the same picks in English sentences, from English or Latvian food names', () => {
+    const en: ToneInput = { ...base, lang: 'en', likedFoods: ['Cottage cheese', 'Boiled eggs', 'Rye bread'] };
+    const tip = fakeTip(en);
+    expect(tip.angle).toBe('protein');
+    expect(tip.body).toBe('Protein 30 g so far, 80 g to go. Plan from what you often eat: cottage cheese and boiled eggs for dinner.');
+    expect(tip.highlight).toBe('cottage cheese');
+    // A vegan user is not offered the dairy they logged before.
+    expect(fakeTip({ ...en, preferences: { diet: 'vegan', avoid: [] }, likedFoods: ['Cottage cheese', 'Lentil soup'] }).body).toMatch(/lentil soup/);
+    // Food names stay as the user wrote them, also when they are Latvian.
+    expect(fakePushCopy('food', { ...base, lang: 'en' }, 'dinner').body).toBe("Dinner isn't logged yet. A quick option: Biezpiens or Olas, vārītas. One photo — and the plan is complete.");
+    expect(fakePushCopy('food', { ...en, likedFoods: [] }, 'lunch').body).toMatch(/cottage cheese or yoghurt/);
+    expect(rankFoods(['Boiled eggs', 'Coffee with milk', 'boiled eggs', 'Water', 'Tea'])).toEqual(['Boiled eggs']);
+  });
+
   it('sends liked foods and the habits note to the AI, as written', () => {
     const d = dayData({ ...base, preferences: { diet: 'any', avoid: [], habits: 'Pirms katras maltītes apēdu dārzeņus' } });
     expect(d.likedFoods).toEqual(['Biezpiens', 'Olas, vārītas', 'Rupjmaize']);
@@ -80,7 +95,7 @@ describe('deep links', () => {
 
   it('drops live listings whose only link is a homepage, keeps curated title search links', () => {
     const now = new Date('2026-10-05T15:00:00Z');
-    const q: LeisureQuery = { kind: 'movie', genre: 'drama', where: 'go3', when: null, city: 'Rīga', now, earliest: now, windowEnd: now, localDate: '2026-10-05' };
+    const q: LeisureQuery = { lang: 'lv', kind: 'movie', genre: 'drama', where: 'go3', when: null, city: 'Rīga', now, earliest: now, windowEnd: now, localDate: '2026-10-05' };
     const raw: RawListing[] = [
       { title: 'Filma', subtitle: null, description: 'x', startsAt: null, venue: null, url: 'https://go3.lv/', provider: 'go3' },
       { title: 'Filma 2', subtitle: null, description: 'x', startsAt: null, venue: null, url: 'https://go3.lv/movies/filma-2', provider: 'go3' },

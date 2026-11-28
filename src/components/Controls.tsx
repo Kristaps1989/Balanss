@@ -1,6 +1,7 @@
 import type { ReactNode } from 'react';
 import { Pressable, StyleSheet, Text, View, type StyleProp, type ViewStyle } from 'react-native';
 
+import { tr } from '@/lib/i18n';
 import { colors, fonts, hit, radius, themed } from '@/theme';
 
 import { Icon } from './Icon';
@@ -29,8 +30,8 @@ export function StepperCard({
       </Text>
       <Text style={styles.stepperUnit}>{unit ?? ''}</Text>
       <View style={{ flexDirection: 'row', gap: 8 }}>
-        <RoundButton icon="minus" label={`${label}: mazāk`} onPress={onDec} />
-        <RoundButton icon="plus" label={`${label}: vairāk`} onPress={onInc} />
+        <RoundButton icon="minus" label={tr(`${label}: less`, `${label}: mazāk`)} onPress={onDec} />
+        <RoundButton icon="plus" label={tr(`${label}: more`, `${label}: vairāk`)} onPress={onInc} />
       </View>
     </View>
   );

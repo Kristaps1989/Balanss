@@ -31,17 +31,17 @@ test('new user completes onboarding with the personality test', async ({ page })
   await expect(page.getByText(/nevis medicīnisks padoms/)).toBeVisible();
   await page.getByTestId('goals-next').click();
 
-  // 5/7 intro → 6/7 test (20 statements) → 7/7 result
+  // 5/7 intro → 6/7 test (10 statements) → 7/7 result
   await expect(page.getByText('Mērķi ir vieglāk sasniegt, ja zini, kāds esi')).toBeVisible();
   // Consent starts unticked (explicit consent for special-category data); the test can't start without it.
   await expect(page.getByTestId('start-test')).toBeDisabled();
   await page.getByRole('checkbox', { name: /Atļauju izmantot rezultātu/ }).click();
   await page.getByTestId('start-test').click();
   const answers = ['Pilnīgi piekrītu', 'Drīzāk piekrītu', 'Neitrāli', 'Drīzāk nepiekrītu'];
-  for (let i = 0; i < 20; i++) {
-    await expect(page.getByText(`${i + 1} no 20`)).toBeVisible();
+  for (let i = 0; i < 10; i++) {
+    await expect(page.getByText(`${i + 1} no 10`)).toBeVisible();
     await page.getByRole('radio', { name: answers[i % answers.length] }).click();
-    if (i < 19) await page.getByTestId('test-next').click();
+    if (i < 9) await page.getByTestId('test-next').click();
   }
   await page.getByTestId('test-finish').click();
   await expect(page.getByTestId('style-name')).not.toBeEmpty();

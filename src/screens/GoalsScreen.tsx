@@ -10,19 +10,21 @@ import { BackButton, StepHeader } from '@/components/Header';
 import { Icon, type IconName } from '@/components/Icon';
 import { Screen } from '@/components/Screen';
 import { Loading } from '@/components/States';
-import { duration, formatNumber, litres } from '@/lib/format';
+import { duration, formatNumber, litres, plural } from '@/lib/format';
 import { KCAL_FLOOR, minGoalWeight, weightLossAllowed } from '@shared/safety';
+import { getLang, loc, tr } from '@/lib/i18n';
+import type { Loc } from '@shared/i18n';
 import { computeTargets, targetSources, weeksToGoal } from '@shared/targets';
 import { colors, fonts, radius, type, themed } from '@/theme';
 
-const GOALS: { value: Goal; label: string; hint: string; icon: IconName; bg: string; fg: string }[] = themed(() => [
-  { value: 'health', label: 'Justies veselīgāk', hint: 'Vairāk enerģijas un labāks miegs', icon: 'heart', bg: colors.healthSoft, fg: colors.health },
-  { value: 'fit', label: 'Uzturēt formu', hint: 'Saglabāt to, kas jau ir labi', icon: 'movement', bg: colors.moveSoft, fg: colors.moveDeep },
-  { value: 'weight', label: 'Sasniegt vēlamo svaru', hint: 'Samazināt vai palielināt — mierīgā tempā', icon: 'scale', bg: colors.accentSoft, fg: colors.accentText },
-  { value: 'routine', label: 'Izveidot rutīnu', hint: 'Regulāras maltītes, ūdens un gulētiešana', icon: 'clock', bg: colors.sleepSoft, fg: colors.sleepDeep },
+const GOALS: { value: Goal; label: Loc; hint: Loc; icon: IconName; bg: string; fg: string }[] = themed(() => [
+  { value: 'health', label: { en: 'Feel healthier', lv: 'Justies veselīgāk' }, hint: { en: 'More energy and better sleep', lv: 'Vairāk enerģijas un labāks miegs' }, icon: 'heart', bg: colors.healthSoft, fg: colors.health },
+  { value: 'fit', label: { en: 'Stay in shape', lv: 'Uzturēt formu' }, hint: { en: 'Keep what is already going well', lv: 'Saglabāt to, kas jau ir labi' }, icon: 'movement', bg: colors.moveSoft, fg: colors.moveDeep },
+  { value: 'weight', label: { en: 'Reach the weight I want', lv: 'Sasniegt vēlamo svaru' }, hint: { en: 'Lose or gain — at a calm pace', lv: 'Samazināt vai palielināt — mierīgā tempā' }, icon: 'scale', bg: colors.accentSoft, fg: colors.accentText },
+  { value: 'routine', label: { en: 'Build a routine', lv: 'Izveidot rutīnu' }, hint: { en: 'Regular meals, water and bedtime', lv: 'Regulāras maltītes, ūdens un gulētiešana' }, icon: 'clock', bg: colors.sleepSoft, fg: colors.sleepDeep },
 ]);
 
-type TargetKey = 'kcal' | 'waterMl' | 'steps' | 'sleepMin' | 'proteinG';
+type TargetKey = 'kcal' | 'waterMl' | 'steps' | 'sleepMin' | 'proteinG' | 'activeKcal';
 
 /** Ko vēlies sasniegt? (prototype: Onb-Goals.dc.html) */
 export function GoalsScreen({ mode }: { mode: 'onboarding' | 'edit' }) {
@@ -43,7 +45,7 @@ function GoalsForm({ mode, me }: { mode: 'onboarding' | 'edit'; me: Me }) {
   const [edited, setEdited] = useState<Partial<Targets>>(mode === 'edit' ? me.targets : {});
   const profile = { ...p, goals, weightDirection: goals.includes('weight') ? dir : null, goalWeightKg: goals.includes('weight') ? goalKg : null };
   const targets: Targets = { ...computeTargets(profile), ...edited };
-  const src = targetSources(profile);
+  const src = targetSources(profile, getLang());
   const save = useMeMutation(async (t: Targets) => {
     await api.updateProfile({ goals, weightDirection: profile.weightDirection, goalWeightKg: profile.goalWeightKg });
     return Object.keys(edited).length ? api.updateTargets(t) : api.me();
@@ -54,14 +56,20 @@ function GoalsForm({ mode, me }: { mode: 'onboarding' | 'edit'; me: Me }) {
     setEdited((e) => ({ ...e, [k]: Math.max(lo, Math.min(hi, Math.round((targets[k] + d) * 10) / 10)) }));
 
   const diff = Math.abs(p.weightKg - goalKg);
-  const pace = diff === 0 ? 'Svars paliek, kāds ir — fokuss uz ieradumiem.' : `Mierīgā tempā tas ir apmēram ${weeksToGoal(p.weightKg, goalKg)} nedēļas (0,25–0,5 kg nedēļā).`;
+  const weeks = weeksToGoal(p.weightKg, goalKg);
+  const weeksText = `${weeks} ${plural(weeks, tr('week', 'nedēļa'), tr('weeks', 'nedēļas'))}`;
+  const pace =
+    diff === 0
+      ? tr('Your weight stays as it is — the focus is on habits.', 'Svars paliek, kāds ir — fokuss uz ieradumiem.')
+      : tr(`At a calm pace that is about ${weeksText} (0.25–0.5 kg a week).`, `Mierīgā tempā tas ir apmēram ${weeksText} (0,25–0,5 kg nedēļā).`);
 
   const rows: { k: TargetKey; label: string; value: string; src: string; step: number; lo: number; hi: number }[] = [
-    { k: 'kcal', label: 'Enerģija dienā', value: `${formatNumber(targets.kcal)} kcal`, src: src.kcal, step: 50, lo: KCAL_FLOOR[p.sex], hi: 4500 },
-    { k: 'proteinG', label: 'Olbaltumvielas', value: `${targets.proteinG} g`, src: src.protein, step: 5, lo: 40, hi: 250 },
-    { k: 'waterMl', label: 'Ūdens', value: litres(targets.waterMl), src: src.water, step: 100, lo: 1000, hi: 5000 },
-    { k: 'steps', label: 'Soļi', value: formatNumber(targets.steps), src: src.steps, step: 500, lo: 2000, hi: 30000 },
-    { k: 'sleepMin', label: 'Miegs', value: duration(targets.sleepMin), src: src.sleep, step: 15, lo: 300, hi: 600 },
+    { k: 'kcal', label: tr('Energy a day', 'Enerģija dienā'), value: `${formatNumber(targets.kcal)} kcal`, src: src.kcal, step: 50, lo: KCAL_FLOOR[p.sex], hi: 4500 },
+    { k: 'proteinG', label: tr('Protein', 'Olbaltumvielas'), value: `${targets.proteinG} g`, src: src.protein, step: 5, lo: 40, hi: 250 },
+    { k: 'waterMl', label: tr('Water', 'Ūdens'), value: litres(targets.waterMl), src: src.water, step: 100, lo: 1000, hi: 5000 },
+    { k: 'steps', label: tr('Steps', 'Soļi'), value: formatNumber(targets.steps), src: src.steps, step: 500, lo: 2000, hi: 30000 },
+    { k: 'activeKcal', label: tr('Active calories', 'Aktīvās kalorijas'), value: `${formatNumber(targets.activeKcal)} kcal`, src: src.activeKcal, step: 10, lo: 100, hi: 2000 },
+    { k: 'sleepMin', label: tr('Sleep', 'Miegs'), value: duration(targets.sleepMin), src: src.sleep, step: 15, lo: 300, hi: 600 },
   ];
 
   const next = () =>
@@ -78,15 +86,18 @@ function GoalsForm({ mode, me }: { mode: 'onboarding' | 'edit'; me: Me }) {
           {save.isError && (
             <Text style={styles.error}>
               {save.error instanceof ApiError && save.error.code === 'goal_below_healthy'
-                ? 'Šāds mērķa svars būtu zem veselīga diapazona.'
+                ? tr('That goal weight would be below the healthy range.', 'Šāds mērķa svars būtu zem veselīga diapazona.')
                 : save.error instanceof ApiError && save.error.code === 'target_below_floor'
-                  ? `Enerģijas mērķis nevar būt zemāks par ${formatNumber(KCAL_FLOOR[p.sex])} kcal.`
+                  ? tr(
+                      `The energy target cannot be lower than ${formatNumber(KCAL_FLOOR[p.sex])} kcal.`,
+                      `Enerģijas mērķis nevar būt zemāks par ${formatNumber(KCAL_FLOOR[p.sex])} kcal.`,
+                    )
                   : save.error instanceof ApiError && save.error.code === 'weight_loss_not_allowed'
-                    ? 'Svara samazināšanu šim profilam nepiedāvājam.'
-                    : 'Neizdevās saglabāt. Mēģini vēlreiz.'}
+                    ? tr('We do not offer weight loss for this profile.', 'Svara samazināšanu šim profilam nepiedāvājam.')
+                    : tr('Could not save. Try again.', 'Neizdevās saglabāt. Mēģini vēlreiz.')}
             </Text>
           )}
-          <Button label={mode === 'onboarding' ? 'Tālāk' : 'Saglabāt'} onPress={next} loading={save.isPending} disabled={!goals.length} testID="goals-next" />
+          <Button label={mode === 'onboarding' ? tr('Next', 'Tālāk') : tr('Save', 'Saglabāt')} onPress={next} loading={save.isPending} disabled={!goals.length} testID="goals-next" />
         </BottomBar>
       }>
       {mode === 'onboarding' ? (
@@ -98,9 +109,9 @@ function GoalsForm({ mode, me }: { mode: 'onboarding' | 'edit'; me: Me }) {
       )}
       <View style={{ gap: 6 }}>
         <Text style={styles.h1} accessibilityRole="header">
-          Ko vēlies sasniegt?
+          {tr('What would you like to achieve?', 'Ko vēlies sasniegt?')}
         </Text>
-        <Text style={[type.secondary, { fontSize: 15 }]}>Vari izvēlēties vairākus.</Text>
+        <Text style={[type.secondary, { fontSize: 15 }]}>{tr('You can pick more than one.', 'Vari izvēlēties vairākus.')}</Text>
       </View>
       <View style={{ gap: 10 }}>
         {GOALS.map((g) => {
@@ -111,14 +122,14 @@ function GoalsForm({ mode, me }: { mode: 'onboarding' | 'edit'; me: Me }) {
                 onPress={() => toggle(g.value)}
                 accessibilityRole="checkbox"
                 aria-checked={on}
-                accessibilityLabel={`${g.label}. ${g.hint}`}
+                accessibilityLabel={`${loc(g.label)}. ${loc(g.hint)}`}
                 style={styles.goalBtn}>
                 <View style={[styles.goalIcon, { backgroundColor: g.bg }]}>
                   <Icon name={g.icon} color={g.fg} size={22} />
                 </View>
                 <View style={{ flex: 1, gap: 2 }}>
-                  <Text style={styles.goalLabel}>{g.label}</Text>
-                  <Text style={type.secondary}>{g.hint}</Text>
+                  <Text style={styles.goalLabel}>{loc(g.label)}</Text>
+                  <Text style={type.secondary}>{loc(g.hint)}</Text>
                 </View>
                 <View style={[styles.check, { borderColor: on ? colors.accent : colors.inputBorder, backgroundColor: on ? colors.accent : colors.card }]}>
                   {on && <Icon name="check" color={colors.onAccent} size={16} strokeWidth={3} />}
@@ -139,32 +150,42 @@ function GoalsForm({ mode, me }: { mode: 'onboarding' | 'edit'; me: Me }) {
                           accessibilityRole="radio"
                           aria-checked={sel}
                           style={[styles.dir, sel && { backgroundColor: colors.ink }]}>
-                          <Text style={[styles.dirText, sel && { color: colors.onInk }]}>{d === 'down' ? 'Samazināt' : 'Palielināt'}</Text>
+                          <Text style={[styles.dirText, sel && { color: colors.onInk }]}>{d === 'down' ? tr('Lose', 'Samazināt') : tr('Gain', 'Palielināt')}</Text>
                         </Pressable>
                       );
                     })}
                   </View>
                   <View style={{ flexDirection: 'row', alignItems: 'center', gap: 10 }}>
                     <View style={{ flex: 1 }}>
-                      <Text style={type.secondary}>Vēlamais svars · tagad {formatNumber(p.weightKg)} kg</Text>
+                      <Text style={type.secondary}>{tr(`Goal weight · now ${formatNumber(p.weightKg)} kg`, `Vēlamais svars · tagad ${formatNumber(p.weightKg)} kg`)}</Text>
                       <Text style={styles.big}>{goalKg} kg</Text>
                     </View>
                     <RoundButton
                       icon="minus"
-                      label="Vēlamais svars: mazāk"
+                      label={tr('Goal weight: less', 'Vēlamais svars: mazāk')}
                       bg={colors.card}
                       onPress={() => setGoalKg((k) => Math.max(dir === 'down' ? minKg : Math.ceil(p.weightKg), k - 1))}
                     />
-                    <RoundButton icon="plus" label="Vēlamais svars: vairāk" bg={colors.card} onPress={() => setGoalKg((k) => Math.min(250, k + 1))} />
+                    <RoundButton icon="plus" label={tr('Goal weight: more', 'Vēlamais svars: vairāk')} bg={colors.card} onPress={() => setGoalKg((k) => Math.min(250, k + 1))} />
                   </View>
                   <Text style={type.secondary}>{pace}</Text>
                   {!lossOk && (
                     <Text style={type.secondary}>
-                      Svara samazināšanu nepiedāvājam{p.age < 18 ? ' līdz 18 gadu vecumam' : ', jo tavs svars jau ir veselīgā diapazona apakšā'} — fokuss uz enerģiju un ieradumiem.
+                      {p.age < 18
+                        ? tr(
+                            'We do not offer weight loss under the age of 18 — the focus is on energy and habits.',
+                            'Svara samazināšanu nepiedāvājam līdz 18 gadu vecumam — fokuss uz enerģiju un ieradumiem.',
+                          )
+                        : tr(
+                            'We do not offer weight loss, because your weight is already at the lower end of the healthy range — the focus is on energy and habits.',
+                            'Svara samazināšanu nepiedāvājam, jo tavs svars jau ir veselīgā diapazona apakšā — fokuss uz enerģiju un ieradumiem.',
+                          )}
                     </Text>
                   )}
                   {lossOk && dir === 'down' && goalKg === minKg && (
-                    <Text style={type.secondary}>Zemāku mērķi nepiedāvājam — tas būtu zem veselīga svara diapazona.</Text>
+                    <Text style={type.secondary}>
+                      {tr('We do not offer a lower goal — it would be below the healthy weight range.', 'Zemāku mērķi nepiedāvājam — tas būtu zem veselīga svara diapazona.')}
+                    </Text>
                   )}
                 </View>
               )}
@@ -173,8 +194,13 @@ function GoalsForm({ mode, me }: { mode: 'onboarding' | 'edit'; me: Me }) {
         })}
       </View>
       <View style={{ gap: 4 }}>
-        <Text style={styles.label}>Tavi dienas mērķi</Text>
-        <Text style={type.secondary}>Aprēķinājām pēc taviem datiem un starptautiskām vadlīnijām — vari pabīdīt.</Text>
+        <Text style={styles.label}>{tr('Your daily targets', 'Tavi dienas mērķi')}</Text>
+        <Text style={type.secondary}>
+          {tr(
+            'Worked out from your details and international guidelines — adjust them if you like.',
+            'Aprēķinājām pēc taviem datiem un starptautiskām vadlīnijām — vari pabīdīt.',
+          )}
+        </Text>
       </View>
       <View style={styles.targets}>
         {rows.map((r, i) => (
@@ -189,16 +215,24 @@ function GoalsForm({ mode, me }: { mode: 'onboarding' | 'edit'; me: Me }) {
                 <Text style={styles.src}>{r.src}</Text>
               </View>
             </View>
-            <RoundButton icon="minus" label={`${r.label}: mazāk`} onPress={() => bump(r.k, -r.step, r.lo, r.hi)} />
-            <RoundButton icon="plus" label={`${r.label}: vairāk`} onPress={() => bump(r.k, r.step, r.lo, r.hi)} />
+            <RoundButton icon="minus" label={tr(`${r.label}: less`, `${r.label}: mazāk`)} onPress={() => bump(r.k, -r.step, r.lo, r.hi)} />
+            <RoundButton icon="plus" label={tr(`${r.label}: more`, `${r.label}: vairāk`)} onPress={() => bump(r.k, r.step, r.lo, r.hi)} />
           </View>
         ))}
       </View>
       {targets.kcal <= KCAL_FLOOR[p.sex] && (
-        <Text style={styles.disclaimer}>Enerģijas mērķi zemāk par {formatNumber(KCAL_FLOOR[p.sex])} kcal nenosakām.</Text>
+        <Text style={styles.disclaimer}>
+          {tr(
+            `We do not set an energy target lower than ${formatNumber(KCAL_FLOOR[p.sex])} kcal.`,
+            `Enerģijas mērķi zemāk par ${formatNumber(KCAL_FLOOR[p.sex])} kcal nenosakām.`,
+          )}
+        </Text>
       )}
       <Text style={styles.disclaimer}>
-        Vispārīgi ieteikumi veseliem pieaugušajiem, nevis medicīnisks padoms. Ja tev ir veselības stāvoklis, mērķus pārrunā ar ārstu.
+        {tr(
+          'General guidance for healthy adults, not medical advice. If you have a health condition, talk your targets through with your doctor.',
+          'Vispārīgi ieteikumi veseliem pieaugušajiem, nevis medicīnisks padoms. Ja tev ir veselības stāvoklis, mērķus pārrunā ar ārstu.',
+        )}
       </Text>
     </Screen>
   );

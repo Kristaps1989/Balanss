@@ -1,5 +1,7 @@
 import { Platform } from 'react-native';
 
+import { tr } from './lang';
+
 /**
  * Pro subscriptions through RevenueCat (Google Play Billing / StoreKit).
  * The backend learns about purchases from the RevenueCat webhook and flips
@@ -36,16 +38,16 @@ function rc(userId: string): RC {
 /** Store prices for the current offering (falls back to list prices). */
 export async function loadOffers(userId: string): Promise<PlanOffer[]> {
   const fallback: PlanOffer[] = [
-    { id: 'year', price: '€49/gadā' },
-    { id: 'month', price: '€5,99/mēn.' },
+    { id: 'year', price: tr('€49/year', '€49/gadā') },
+    { id: 'month', price: tr('€5.99/month', '€5,99/mēn.') },
   ];
   if (!billingAvailable) return fallback;
   const off = await rc(userId).getOfferings();
   const cur = off.current;
   if (!cur) return fallback;
   return [
-    { id: 'year', price: cur.annual ? `${cur.annual.product.priceString}/gadā` : fallback[0].price },
-    { id: 'month', price: cur.monthly ? `${cur.monthly.product.priceString}/mēn.` : fallback[1].price },
+    { id: 'year', price: cur.annual ? tr(`${cur.annual.product.priceString}/year`, `${cur.annual.product.priceString}/gadā`) : fallback[0].price },
+    { id: 'month', price: cur.monthly ? tr(`${cur.monthly.product.priceString}/month`, `${cur.monthly.product.priceString}/mēn.`) : fallback[1].price },
   ];
 }
 

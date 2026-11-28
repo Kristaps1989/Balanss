@@ -14,6 +14,7 @@ import { Screen } from '@/components/Screen';
 import { SourceNote } from '@/components/SourceNote';
 import { ErrorState, Loading } from '@/components/States';
 import { duration } from '@/lib/format';
+import { tr } from '@/lib/i18n';
 import { eveningAxisPos, windDownSteps } from '@/lib/sleepPlan';
 import { useHealthRefresh } from '@/lib/services';
 import { useToday } from '@/lib/today';
@@ -29,7 +30,7 @@ export default function Sleep() {
   const sl = useSleep(date);
   const hr = useHealthRefresh(sl.refetch);
   const reminders = useMeMutation(api.updateReminders);
-  const header = <TitleRow title="Miegs" right={<Avatar name={me.data?.profile.firstName || '?'} onPress={() => router.push('/me')} />} />;
+  const header = <TitleRow title={tr('Sleep', 'Miegs')} right={<Avatar name={me.data?.profile.firstName || '?'} onPress={() => router.push('/me')} />} />;
   if (sl.isPending || !me.data) return <Screen>{header}<Loading /></Screen>;
   if (sl.isError) return <ErrorState onRetry={() => sl.refetch()} />;
   const s = sl.data;
@@ -44,14 +45,24 @@ export default function Sleep() {
         {header}
         {dev.connected ? (
           <Card style={{ padding: 18, gap: 12 }}>
-            <Text style={type.section}>Gaidām pirmo nakti</Text>
-            <Text style={type.secondary}>{sourceName} ir savienots. Kad pulkstenis būs reģistrējis nakti, rītā šeit redzēsi savu miegu un miega logu.</Text>
+            <Text style={type.section}>{tr('Waiting for the first night', 'Gaidām pirmo nakti')}</Text>
+            <Text style={type.secondary}>
+              {tr(
+                `${sourceName} is connected. Once your watch has recorded a night, you will see your sleep and your sleep window here in the morning.`,
+                `${sourceName} ir savienots. Kad pulkstenis būs reģistrējis nakti, rītā šeit redzēsi savu miegu un miega logu.`,
+              )}
+            </Text>
           </Card>
         ) : (
           <Card style={{ padding: 18, gap: 12 }}>
-            <Text style={type.section}>Miega dati vēl nav</Text>
-            <Text style={type.secondary}>Savieno pulksteni ar Health Connect, un katru rītu šeit redzēsi pagājušo nakti un savu miega logu.</Text>
-            <Button label="Pievienot pulksteni" size="md" onPress={() => router.push('/me/devices')} />
+            <Text style={type.section}>{tr('No sleep data yet', 'Miega dati vēl nav')}</Text>
+            <Text style={type.secondary}>
+              {tr(
+                'Connect your watch to Health Connect, and every morning you will see last night and your sleep window here.',
+                'Savieno pulksteni ar Health Connect, un katru rītu šeit redzēsi pagājušo nakti un savu miega logu.',
+              )}
+            </Text>
+            <Button label={tr('Connect a watch', 'Pievienot pulksteni')} size="md" onPress={() => router.push('/me/devices')} />
           </Card>
         )}
       </Screen>
@@ -70,15 +81,15 @@ export default function Sleep() {
       <View style={styles.night}>
         <View style={styles.nightTop}>
           <View style={{ flex: 1 }}>
-            <Text style={styles.nightLabel}>Pagājušā nakts</Text>
+            <Text style={styles.nightLabel}>{tr('Last night', 'Pagājušā nakts')}</Text>
             <Text style={styles.nightDur}>{duration(n.totalMin)}</Text>
             <Text style={styles.nightTimes}>
-              Gulētiešana {n.bedtime} · celšanās {n.wakeTime}
+              {tr(`Bedtime ${n.bedtime} · wake-up ${n.wakeTime}`, `Gulētiešana ${n.bedtime} · celšanās ${n.wakeTime}`)}
             </Text>
           </View>
-          <View style={styles.score} accessible accessibilityLabel={`Miega vērtējums ${n.score} no 100`}>
+          <View style={styles.score} accessible accessibilityLabel={tr(`Sleep score ${n.score} out of 100`, `Miega vērtējums ${n.score} no 100`)}>
             <Text style={styles.scoreValue}>{n.score}</Text>
-            <Text style={styles.scoreLabel}>no 100</Text>
+            <Text style={styles.scoreLabel}>{tr('of 100', 'no 100')}</Text>
           </View>
         </View>
         <View style={styles.stages}>
@@ -87,12 +98,16 @@ export default function Sleep() {
           <View style={{ flex: n.lightMin / stageTotal, backgroundColor: colors.sleepLight }} />
         </View>
         <View style={{ flexDirection: 'row', gap: 8 }}>
-          <Stage color={colors.sleepDeep} label="Dziļais" min={n.deepMin} />
+          <Stage color={colors.sleepDeep} label={tr('Deep', 'Dziļais')} min={n.deepMin} />
           <Stage color={colors.sleepRem} label="REM" min={n.remMin} />
-          <Stage color={colors.sleepLight} label="Vieglais" min={n.lightMin} />
+          <Stage color={colors.sleepLight} label={tr('Light', 'Vieglais')} min={n.lightMin} />
         </View>
         <Text style={styles.nightSource}>
-          {n.source === 'health_connect' ? 'Dati no Health Connect' : n.source === 'apple_health' ? 'Dati no Apple Health' : 'Ievadīts manuāli'}
+          {n.source === 'health_connect'
+            ? tr('Data from Health Connect', 'Dati no Health Connect')
+            : n.source === 'apple_health'
+              ? tr('Data from Apple Health', 'Dati no Apple Health')
+              : tr('Entered manually', 'Ievadīts manuāli')}
           {s.devices.length ? ` · ${s.devices[0]}` : ''}
         </Text>
       </View>
@@ -100,8 +115,11 @@ export default function Sleep() {
       {s.nights.length >= 3 && (
         <Card style={styles.card}>
           <View>
-            <Text style={type.section}>Gulētiešanas regularitāte</Text>
-            <Text style={styles.small}>Pēdējās {s.nights.length} naktis{s.window ? ' · iezīmētā josla ir tavs miega logs' : ''}</Text>
+            <Text style={type.section}>{tr('Bedtime regularity', 'Gulētiešanas regularitāte')}</Text>
+            <Text style={styles.small}>
+              {tr(`Last ${s.nights.length} nights`, `Pēdējās ${s.nights.length} naktis`)}
+              {s.window ? tr(' · the shaded band is your sleep window', ' · iezīmētā josla ir tavs miega logs') : ''}
+            </Text>
           </View>
           <View style={{ flexDirection: 'row', gap: 8 }}>
             <View style={{ width: 44, height: 150 }}>
@@ -111,7 +129,7 @@ export default function Sleep() {
                 </Text>
               ))}
             </View>
-            <View style={{ flex: 1, height: 150 }} accessible accessibilityLabel={`Gulētiešanas laiki: ${s.nights.map((x) => x.bedtime).join(', ')}`}>
+            <View style={{ flex: 1, height: 150 }} accessible accessibilityLabel={tr(`Bedtimes: ${s.nights.map((x) => x.bedtime).join(', ')}`, `Gulētiešanas laiki: ${s.nights.map((x) => x.bedtime).join(', ')}`)}>
               {s.window && <View style={[styles.band, { top: 30 }]} />}
               {[0, 60, 120].map((off) => (
                 <View key={off} style={[styles.grid, { top: off }]} />
@@ -141,12 +159,17 @@ export default function Sleep() {
           <View style={styles.window}>
             <View style={{ flexDirection: 'row', alignItems: 'center', gap: 8 }}>
               <Icon name="moon" color={colors.sleepWindowText} size={18} />
-              <Text style={styles.windowLabel}>Tavs miega logs šovakar</Text>
+              <Text style={styles.windowLabel}>{tr('Your sleep window tonight', 'Tavs miega logs šovakar')}</Text>
             </View>
             <Text style={styles.windowTime} testID="sleep-window">
               {s.window.start}–{s.window.end}
             </Text>
-            <Text style={styles.windowText}>Laiks, kad tev parasti vieglāk aizmigt. Aprēķināts no pēdējo {s.window.basedOnNights} nakšu ritma.</Text>
+            <Text style={styles.windowText}>
+              {tr(
+                `The time when you usually fall asleep more easily. Worked out from the rhythm of your last ${s.window.basedOnNights} nights.`,
+                `Laiks, kad tev parasti vieglāk aizmigt. Aprēķināts no pēdējo ${s.window.basedOnNights} nakšu ritma.`,
+              )}
+            </Text>
             <View style={styles.axisBar}>
               <View style={[styles.axisWindow, { left: `${eveningAxisPos(s.window.start) * 100}%`, width: '12.5%' }]} />
               {r.sleepWindow && (
@@ -168,13 +191,13 @@ export default function Sleep() {
           </View>
           <View style={{ flexDirection: 'row', alignItems: 'center', gap: 12 }}>
             <View style={{ flex: 1 }}>
-              <Text style={type.section}>Brīdināt pirms miega loga</Text>
-              <Text style={styles.small}>Maigs signāls, lai sāktu nomierināties</Text>
+              <Text style={type.section}>{tr('Remind me before the sleep window', 'Brīdināt pirms miega loga')}</Text>
+              <Text style={styles.small}>{tr('A gentle nudge to start winding down', 'Maigs signāls, lai sāktu nomierināties')}</Text>
             </View>
             <Toggle
               value={r.sleepWindow}
               onChange={(v) => reminders.mutate({ sleepWindow: v })}
-              label="Brīdināt pirms miega loga"
+              label={tr('Remind me before the sleep window', 'Brīdināt pirms miega loga')}
               onColor={colors.sleepDeep}
               testID="sleep-toggle"
             />
@@ -182,7 +205,7 @@ export default function Sleep() {
           {r.sleepWindow && (
             <>
               <Segmented
-                options={LEADS.map((m) => ({ value: m, label: `${m} min pirms` }))}
+                options={LEADS.map((m) => ({ value: m, label: tr(`${m} min before`, `${m} min pirms`) }))}
                 value={r.sleepLeadMin}
                 onChange={(m) => reminders.mutate({ sleepLeadMin: m })}
               />

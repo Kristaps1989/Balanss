@@ -3,6 +3,7 @@ import type { FastifyBaseLogger } from 'fastify';
 import { z } from 'zod';
 
 import type { EventWhen, LeisureItem, LeisureKind, MovieWhere } from '../../../shared/api';
+import { pick, type Lang } from '../../../shared/i18n';
 import { genreLabel } from '../../../shared/leisure';
 import { AiCallError, callStructured, FALLBACK_BETA, logAiFailure, type ClaudeClient } from './claude';
 
@@ -18,6 +19,9 @@ import { AiCallError, callStructured, FALLBACK_BETA, logAiFailure, type ClaudeCl
  * inside the chosen window. Nothing about the user is sent except the city and choices.
  * When search finds nothing, curated books and timeless ideas are shown; events are never
  * invented.
+ *
+ * Descriptions, notes and curated ideas are written in the user's language (`LeisureQuery.lang`).
+ * Titles of films, books and events stay as published; city names stay Latvian.
  */
 
 export interface LeisureQuery {
@@ -32,6 +36,8 @@ export interface LeisureQuery {
   windowEnd: Date;
   /** Local date (YYYY-MM-DD) and weekday name, for the prompt. */
   localDate: string;
+  /** Language of descriptions, notes and curated ideas. */
+  lang: Lang;
 }
 
 export interface LeisureResult {
@@ -46,7 +52,7 @@ export interface LeisureEngine {
 
 export const MIN_LEAD_MIN = 30;
 const MAX_ITEMS = 6;
-const UNSUITABLE = /kazino|azartspēl|alkohol|degustācij|pub crawl|striptīz|casino|gambling|strip club/i;
+const UNSUITABLE = /kazino|azartspēl|alkohol|degustācij|pub crawl|striptīz|casino|gambling|strip club|alcohol|(wine|beer|whisky|gin|cocktail) tasting/i;
 
 /** Timed items need a start time in the window; links are required where the user acts on them. */
 export const needsTime = (q: Pick<LeisureQuery, 'kind' | 'where'>) => q.kind === 'event' || (q.kind === 'movie' && q.where === 'cinema');
@@ -154,18 +160,25 @@ const ListingsSchema = z.object({ items: z.array(ListingSchema) });
 
 const SEARCH_SYSTEM = `You find real things to do for a user of ZestWell, a Latvian wellbeing app. You search the web and report only what you actually found, with links. Never invent titles, venues, times or links. Prefer official sources (cinema and venue websites, go3.lv, biļešu tirgotāji, city event calendars). Suggestions must suit a calm, healthy free-time plan: no gambling, no alcohol-focused events, nothing adult-only. Write your findings as a plain list: title, venue or author, exact local start time (date + HH:MM, Europe/Riga) when it has one, one-sentence description, and the URL of the page for that specific film, book or event (its own page with showtimes/tickets/details — never a homepage, category list or search results page).`;
 
-const EXTRACT_SYSTEM = `You turn search notes into structured listings for ZestWell, a Latvian wellbeing app.
+/** One stable (cached) extraction prompt per language; only the language of "description" differs. */
+const extractSystem = (description: string) => `You turn search notes into structured listings for ZestWell, a Latvian wellbeing app.
 
 Rules:
 - Use only items that appear in the notes. Do not add anything.
 - "url" must be copied exactly from the notes (or null if the notes have none for that item). Use the page of that specific item; if the notes only have a homepage or a list page for it, set null.
 - "startsAt" is an ISO 8601 date-time with the Europe/Riga offset (e.g. "2026-10-04T19:30:00+03:00") for screenings and events, otherwise null. If the notes give no exact time, use null.
 - "title" keeps the original title as listed in Latvia. "subtitle": director and year, author, or organiser. "venue": cinema or venue name, or null.
-- "description": one short, friendly sentence in Latvian (informal "tu", no emoji, no pressure), at most 200 characters.
+- "description": ${description}, at most 200 characters.
 - "provider": cinema (screening in a cinema), go3 (available on Go3), streaming (other services), book, event, idea.`;
 
+const EXTRACT_SYSTEM: Record<Lang, string> = {
+  lv: extractSystem('one short, friendly sentence in Latvian (informal "tu", no emoji, no pressure)'),
+  en: extractSystem('one short, friendly sentence in English (informal "you", plain and warm, no emoji, no pressure), written in English even when the notes are in Latvian'),
+};
+
 function searchTask(q: LeisureQuery): { task: string; allowedDomains: string[] | null } {
-  const g = genreLabel(q.kind, q.genre);
+  // Prompt-internal: the genre in English and as Latvian sites name it.
+  const g = `${genreLabel(q.kind, q.genre, 'en')} (${genreLabel(q.kind, q.genre, 'lv')})`;
   const window = `between ${q.earliest.toISOString()} and ${q.windowEnd.toISOString()} (local date today: ${q.localDate}, Europe/Riga)`;
   if (q.kind === 'movie' && q.where === 'cinema')
     return { task: `Find today's cinema screenings in ${q.city}, Latvia, genre: ${g}. Only screenings that start ${window}. Up to 6, with cinema name, start time and the URL of that film's page on the cinema's site (with showtimes/tickets), not the cinema homepage.`, allowedDomains: null };
@@ -230,7 +243,7 @@ export function claudeLeisureEngine(client: ClaudeClient, model: string): Leisur
         if (!notes.trim() || urls.size === 0) return curatedResult(q, 'live_empty');
         const out = await callStructured(client, model, log, {
           route: 'leisure.extract',
-          system: EXTRACT_SYSTEM,
+          system: EXTRACT_SYSTEM[q.lang],
           schema: ListingsSchema,
           effort: 'low',
           maxTokens: 8000,
@@ -249,59 +262,61 @@ export function claudeLeisureEngine(client: ClaudeClient, model: string): Leisur
 
 // ---------------------------------------------------------------- curated fallback (no live data)
 
-const BOOKS: Record<string, [string, string][]> = {
+/** [title, author]; `en` only where the book is better known to an English reader under another title. */
+type Work = { lv: [string, string]; en?: [string, string] };
+
+const BOOKS: Record<string, Work[]> = {
   latvian: [
-    ['Mātes piens', 'Nora Ikstena'],
-    ['Paisums', 'Inga Ābele'],
-    ['Mērnieku laiki', 'Reinis un Matīss Kaudzītes'],
+    { lv: ['Mātes piens', 'Nora Ikstena'], en: ['Soviet Milk (Mātes piens)', 'Nora Ikstena'] },
+    { lv: ['Paisums', 'Inga Ābele'] },
+    { lv: ['Mērnieku laiki', 'Reinis un Matīss Kaudzītes'], en: ['Mērnieku laiki', 'Reinis and Matīss Kaudzīte'] },
   ],
   novel: [
-    ['Simts vientulības gadi', 'Gabriels Garsija Markess'],
-    ['Lepnums un aizspriedumi', 'Džeina Ostina'],
-    ['Triumfa arka', 'Ēriks Marija Remarks'],
+    { lv: ['Simts vientulības gadi', 'Gabriels Garsija Markess'], en: ['One Hundred Years of Solitude', 'Gabriel García Márquez'] },
+    { lv: ['Lepnums un aizspriedumi', 'Džeina Ostina'], en: ['Pride and Prejudice', 'Jane Austen'] },
+    { lv: ['Triumfa arka', 'Ēriks Marija Remarks'], en: ['Arch of Triumph', 'Erich Maria Remarque'] },
   ],
   crime: [
-    ['Slepkavība Austrumu ekspresī', 'Agata Kristi'],
-    ['Baskervilu suns', 'Artūrs Konans Doils'],
-    ['Sniegavīrs', 'Jū Nesbē'],
+    { lv: ['Slepkavība Austrumu ekspresī', 'Agata Kristi'], en: ['Murder on the Orient Express', 'Agatha Christie'] },
+    { lv: ['Baskervilu suns', 'Artūrs Konans Doils'], en: ['The Hound of the Baskervilles', 'Arthur Conan Doyle'] },
+    { lv: ['Sniegavīrs', 'Jū Nesbē'], en: ['The Snowman', 'Jo Nesbø'] },
   ],
   fantasy: [
-    ['Hobits', 'Dž. R. R. Tolkīns'],
-    ['Harijs Poters un Filozofu akmens', 'Dž. K. Roulinga'],
-    ['Zemjūras burvis', 'Ursula K. Le Gvina'],
+    { lv: ['Hobits', 'Dž. R. R. Tolkīns'], en: ['The Hobbit', 'J. R. R. Tolkien'] },
+    { lv: ['Harijs Poters un Filozofu akmens', 'Dž. K. Roulinga'], en: ["Harry Potter and the Philosopher's Stone", 'J. K. Rowling'] },
+    { lv: ['Zemjūras burvis', 'Ursula K. Le Gvina'], en: ['A Wizard of Earthsea', 'Ursula K. Le Guin'] },
   ],
   biography: [
-    ['Stīvs Džobss', 'Valters Aizeksons'],
-    ['Cilvēks meklē jēgu', 'Viktors Frankls'],
+    { lv: ['Stīvs Džobss', 'Valters Aizeksons'], en: ['Steve Jobs', 'Walter Isaacson'] },
+    { lv: ['Cilvēks meklē jēgu', 'Viktors Frankls'], en: ["Man's Search for Meaning", 'Viktor Frankl'] },
   ],
   science: [
-    ['Sapiens. Cilvēces īsa vēsture', 'Juvals Noass Harari'],
-    ['Īsa laika vēsture', 'Stīvens Hokings'],
+    { lv: ['Sapiens. Cilvēces īsa vēsture', 'Juvals Noass Harari'], en: ['Sapiens: A Brief History of Humankind', 'Yuval Noah Harari'] },
+    { lv: ['Īsa laika vēsture', 'Stīvens Hokings'], en: ['A Brief History of Time', 'Stephen Hawking'] },
   ],
-  poetry: [
-    ['Epifānijas', 'Imants Ziedonis'],
-    ['Gals un sākums', 'Rainis'],
-    ['Sarkanās puķes', 'Aspazija'],
-  ],
+  poetry: [{ lv: ['Epifānijas', 'Imants Ziedonis'] }, { lv: ['Gals un sākums', 'Rainis'] }, { lv: ['Sarkanās puķes', 'Aspazija'] }],
 };
 
-const MOVIES: Record<string, [string, string][]> = {
-  comedy: [['Limuzīns Jāņu nakts krāsā', 'Jānis Streičs, 1981']],
-  family: [['Pedingtons 2', 'Pols Kings, 2017']],
-  animation: [['Straume', 'Gints Zilbalodis, 2024']],
-  drama: [['Ilgais ceļš kāpās', 'Aloizs Brenčs, 1981']],
-  documentary: [['Vai viegli būt jaunam?', 'Juris Podnieks, 1986']],
+const MOVIES: Record<string, Work[]> = {
+  comedy: [{ lv: ['Limuzīns Jāņu nakts krāsā', 'Jānis Streičs, 1981'] }],
+  family: [{ lv: ['Pedingtons 2', 'Pols Kings, 2017'], en: ['Paddington 2', 'Paul King, 2017'] }],
+  animation: [{ lv: ['Straume', 'Gints Zilbalodis, 2024'], en: ['Flow (Straume)', 'Gints Zilbalodis, 2024'] }],
+  drama: [{ lv: ['Ilgais ceļš kāpās', 'Aloizs Brenčs, 1981'] }],
+  documentary: [{ lv: ['Vai viegli būt jaunam?', 'Juris Podnieks, 1986'] }],
 };
 
 /** Curated books and timeless ideas; never timed events. `reason` picks the note. */
 export function curatedResult(q: LeisureQuery, reason: 'live_empty' | 'unavailable' | 'offline'): LeisureResult {
+  const lang = q.lang;
+  const t = (en: string, lv: string) => pick(lang, en, lv);
+  const work = (w: Work) => (lang === 'en' ? (w.en ?? w.lv) : w.lv);
   const items: RawListing[] = [];
   if (q.kind === 'book') {
-    for (const [title, author] of BOOKS[q.genre] ?? BOOKS.novel!) {
+    for (const [title, author] of (BOOKS[q.genre] ?? BOOKS.novel!).map(work)) {
       items.push({
         title,
         subtitle: author,
-        description: 'Pajautā bibliotēkā vai grāmatnīcā — daudzas ir pieejamas arī e-grāmatā.',
+        description: t('Ask at a library or bookshop — many are available as e-books too.', 'Pajautā bibliotēkā vai grāmatnīcā — daudzas ir pieejamas arī e-grāmatā.'),
         startsAt: null,
         venue: null,
         url: `https://www.google.com/search?tbm=bks&q=${encodeURIComponent(`${title} ${author}`)}`,
@@ -309,22 +324,57 @@ export function curatedResult(q: LeisureQuery, reason: 'live_empty' | 'unavailab
       });
     }
   } else if (q.kind === 'movie') {
-    for (const [title, sub] of MOVIES[q.genre] ?? []) {
-      items.push({ title, subtitle: sub, description: 'Pieejamību pārbaudi Go3 vai citā tev ērtā vietā.', startsAt: null, venue: null, url: null, provider: 'idea' });
+    for (const [title, sub] of (MOVIES[q.genre] ?? []).map(work)) {
+      items.push({
+        title,
+        subtitle: sub,
+        description: t('Check whether it is on Go3 or another service that suits you.', 'Pieejamību pārbaudi Go3 vai citā tev ērtā vietā.'),
+        startsAt: null,
+        venue: null,
+        url: null,
+        provider: 'idea',
+      });
     }
-    items.push({ title: 'Filmu vakars mājās', subtitle: null, description: `Izvēlies ${genreLabel('movie', q.genre).toLowerCase()} no sava saraksta, uzaicini kādu tuvu cilvēku un uztaisi tēju.`, startsAt: null, venue: null, url: null, provider: 'idea' });
+    items.push({
+      title: t('Film night at home', 'Filmu vakars mājās'),
+      subtitle: null,
+      description: t(
+        `Pick something from your own list (${genreLabel('movie', q.genre, 'en').toLowerCase()}), invite someone close and make a pot of tea.`,
+        `Izvēlies ${genreLabel('movie', q.genre, 'lv').toLowerCase()} no sava saraksta, uzaicini kādu tuvu cilvēku un uztaisi tēju.`,
+      ),
+      startsAt: null,
+      venue: null,
+      url: null,
+      provider: 'idea',
+    });
   } else {
     items.push(
-      { title: 'Pastaiga pa parku vai krastmalu', subtitle: q.city, description: 'Mierīgs laiks ārā, bez plāna un bez steigas.', startsAt: null, venue: null, url: null, provider: 'idea' },
-      { title: 'Bibliotēkas apmeklējums', subtitle: q.city, description: 'Bibliotēkās bieži notiek arī bezmaksas pasākumi — pajautā uz vietas.', startsAt: null, venue: null, url: null, provider: 'idea' },
+      {
+        title: t('A walk in the park or along the waterfront', 'Pastaiga pa parku vai krastmalu'),
+        subtitle: q.city,
+        description: t('Unhurried time outdoors, with no plan and no rush.', 'Mierīgs laiks ārā, bez plāna un bez steigas.'),
+        startsAt: null,
+        venue: null,
+        url: null,
+        provider: 'idea',
+      },
+      {
+        title: t('A visit to the library', 'Bibliotēkas apmeklējums'),
+        subtitle: q.city,
+        description: t('Libraries often host free events too — ask when you are there.', 'Bibliotēkās bieži notiek arī bezmaksas pasākumi — pajautā uz vietas.'),
+        startsAt: null,
+        venue: null,
+        url: null,
+        provider: 'idea',
+      },
     );
   }
   const note =
     q.kind === 'book'
       ? null
       : reason === 'live_empty'
-        ? 'Šobrīd neatradām atbilstošus ierakstus ar laiku un saiti, tāpēc šeit ir idejas bez laika.'
-        : 'Aktuālos sarakstus šobrīd neizdevās ielādēt, tāpēc šeit ir idejas bez laika.';
+        ? t('We did not find matching listings with a time and a link just now, so here are ideas without a set time.', 'Šobrīd neatradām atbilstošus ierakstus ar laiku un saiti, tāpēc šeit ir idejas bez laika.')
+        : t('The current listings could not be loaded just now, so here are ideas without a set time.', 'Aktuālos sarakstus šobrīd neizdevās ielādēt, tāpēc šeit ir idejas bez laika.');
   return { items: validateListings(items, { ...q, kind: q.kind === 'book' ? 'book' : 'movie', where: 'any' }, null), live: false, note };
 }
 
@@ -339,13 +389,14 @@ export const fakeLeisureEngine: LeisureEngine = {
     const at = (min: number) => new Date(q.now.getTime() + min * 60_000).toISOString();
     // A start that is inside the window whatever the time of day: 90 min after the earliest start, or halfway to the window end.
     const inWindow = (plusMin = 0) => new Date(Math.min(q.earliest.getTime() + (90 + plusMin) * 60_000, (q.earliest.getTime() + q.windowEnd.getTime()) / 2 + plusMin * 60_000)).toISOString();
-    const g = genreLabel(q.kind, q.genre);
+    const g = genreLabel(q.kind, q.genre, q.lang);
+    const t = (en: string, lv: string) => pick(q.lang, en, lv);
     let raw: RawListing[];
     let urls: string[];
     if (q.kind === 'movie' && q.where === 'go3') {
       raw = [
-        { title: `Go3 ${g.toLowerCase()} 1`, subtitle: 'Režisors A, 2024', description: 'Viegla filma vakaram.', startsAt: null, venue: null, url: 'https://go3.lv/movies/test-1', provider: 'go3' },
-        { title: `Go3 ${g.toLowerCase()} 2`, subtitle: 'Režisors B, 2023', description: 'Laba izvēle kopā ar draugiem.', startsAt: null, venue: null, url: 'https://go3.lv/movies/test-2', provider: 'go3' },
+        { title: `Go3 ${g.toLowerCase()} 1`, subtitle: t('Director A, 2024', 'Režisors A, 2024'), description: t('An easy film for the evening.', 'Viegla filma vakaram.'), startsAt: null, venue: null, url: 'https://go3.lv/movies/test-1', provider: 'go3' },
+        { title: `Go3 ${g.toLowerCase()} 2`, subtitle: t('Director B, 2023', 'Režisors B, 2023'), description: t('A good one to watch with friends.', 'Laba izvēle kopā ar draugiem.'), startsAt: null, venue: null, url: 'https://go3.lv/movies/test-2', provider: 'go3' },
         { title: 'Nav no Go3', subtitle: null, description: 'Saite nav no go3.lv, tāpēc netiek rādīta.', startsAt: null, venue: null, url: 'https://example.com/x', provider: 'go3' },
         { title: 'Tikai sākumlapa', subtitle: null, description: 'Saite ved uz go3.lv sākumlapu, nevis filmu.', startsAt: null, venue: null, url: 'https://go3.lv/', provider: 'go3' },
       ];
@@ -354,14 +405,14 @@ export const fakeLeisureEngine: LeisureEngine = {
       raw = [
         { title: 'Jau sākusies filma', subtitle: null, description: 'Sākās pirms stundas.', startsAt: at(-60), venue: 'Kino A', url: 'https://kino.example.lv/filma/vakara-seanss-2026', provider: 'cinema' },
         { title: 'Pēc 10 minūtēm', subtitle: null, description: 'Par vēlu, lai paspētu.', startsAt: at(10), venue: 'Kino A', url: 'https://kino.example.lv/filma/vakara-seanss-2026', provider: 'cinema' },
-        { title: `Vakara seanss: ${g}`, subtitle: 'Režisors C, 2026', description: 'Seanss vēl šovakar.', startsAt: inWindow(), venue: 'Kino A', url: 'https://kino.example.lv/filma/vakara-seanss-2026', provider: 'cinema' },
+        { title: t(`Evening screening: ${g}`, `Vakara seanss: ${g}`), subtitle: t('Director C, 2026', 'Režisors C, 2026'), description: t('A screening later this evening.', 'Seanss vēl šovakar.'), startsAt: inWindow(), venue: 'Kino A', url: 'https://kino.example.lv/filma/vakara-seanss-2026', provider: 'cinema' },
         { title: 'Izdomāta saite', subtitle: null, description: 'Saite nav no meklēšanas.', startsAt: inWindow(30), venue: 'Kino B', url: 'https://invented.example.lv/b', provider: 'cinema' },
       ];
       urls = ['https://kino.example.lv/filma/vakara-seanss-2026'];
     } else if (q.kind === 'event') {
       raw = [
         { title: 'Jau notiek', subtitle: null, description: 'Sākās pirms 2 stundām.', startsAt: at(-120), venue: 'Zāle A', url: 'https://events.example.lv/event/jau-notiek', provider: 'event' },
-        { title: `${g} ${q.city}`, subtitle: 'Organizators X', description: 'Mierīgs pasākums vakarā.', startsAt: inWindow(), venue: 'Zāle B', url: 'https://events.example.lv/event/vakara-koncerts', provider: 'event' },
+        { title: `${g} ${q.city}`, subtitle: t('Organiser X', 'Organizators X'), description: t('A calm event for the evening.', 'Mierīgs pasākums vakarā.'), startsAt: inWindow(), venue: 'Zāle B', url: 'https://events.example.lv/event/vakara-koncerts', provider: 'event' },
         { title: 'Pēc nedēļas', subtitle: null, description: 'Ārpus izvēlētā laika.', startsAt: at(8 * 24 * 60), venue: 'Zāle C', url: 'https://events.example.lv/event/pec-nedelas', provider: 'event' },
       ];
       urls = raw.map((r) => r.url!);

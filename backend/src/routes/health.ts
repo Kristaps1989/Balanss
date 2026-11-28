@@ -5,7 +5,7 @@ import { z } from 'zod';
 import type { HealthSyncResponse } from '../../../shared/api';
 import { healthDays, sleepNights, users, weights, workouts } from '../db/schema';
 import { parse } from '../errors';
-import { movementOverview, sleepOverview, toWorkout, WORKOUT_NAME } from '../services/day';
+import { movementOverview, sleepOverview, toWorkout, workoutName } from '../services/day';
 import { userToday } from '../services/quota';
 import { getUser } from '../services/users';
 import { DateQuery, DateStr, DaysQuery, HmStr, IsoStr, WorkoutType } from './schemas';
@@ -13,7 +13,7 @@ import { DateQuery, DateStr, DaysQuery, HmStr, IsoStr, WorkoutType } from './sch
 const min = z.number().int().min(0).max(1440);
 
 const SyncBody = z.object({
-  source: z.enum(['apple_health', 'health_connect']),
+  source: z.enum(['apple_health', 'health_connect', 'phone']),
   devices: z.array(z.string().trim().min(1).max(60)).max(10),
   days: z
     .array(
@@ -115,7 +115,7 @@ export const healthRoutes: FastifyPluginAsync = async (app) => {
               userId,
               externalId: w.externalId,
               type: w.type,
-              name: WORKOUT_NAME[w.type],
+              name: workoutName(w.type, 'lv'),
               startedAt: new Date(w.startedAt),
               durationMin: w.durationMin,
               kcal: w.kcal == null ? null : Math.round(w.kcal),
@@ -182,13 +182,13 @@ export const healthRoutes: FastifyPluginAsync = async (app) => {
       .values({
         userId: req.userId,
         type: body.type,
-        name: WORKOUT_NAME[body.type],
+        name: workoutName(body.type, 'lv'),
         startedAt: new Date(body.startedAt),
         durationMin: body.durationMin,
         kcal: body.kcal == null ? null : Math.round(body.kcal),
         source: 'manual',
       })
       .returning();
-    return toWorkout(row!);
+    return toWorkout(row!, (await getUser(db, req.userId)).lang);
   });
 };

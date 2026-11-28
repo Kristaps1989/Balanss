@@ -9,7 +9,7 @@ import { weekdayOf } from '../src/lib/time';
 
 const END = '2026-09-26'; // Saturday
 const DATES = lastNDates(END, 28);
-const T: Targets = { kcal: 1750, proteinG: 110, carbsG: 190, fatG: 60, fibreG: 25, calciumMg: 950, waterMl: 2300, steps: 8000, sleepMin: 450 };
+const T: Targets = { kcal: 1750, proteinG: 110, carbsG: 190, fatG: 60, fibreG: 25, calciumMg: 950, waterMl: 2300, steps: 8000, sleepMin: 450, activeKcal: 400 };
 
 /** A well-balanced default day: nothing to report except what a test changes. */
 function day(date: string, over: Partial<AnalysisDay> = {}): AnalysisDay {
@@ -28,6 +28,7 @@ const night = (date: string, over: Partial<AnalysisNight> = {}): AnalysisNight =
 
 function input(over: Partial<AnalysisInput> = {}, dayOver: (d: string, i: number) => Partial<AnalysisDay> = () => ({}), nightOver: (d: string, i: number) => Partial<AnalysisNight> = () => ({})): AnalysisInput {
   return {
+    lang: 'lv',
     end: END,
     days: DATES.map((d, i) => day(d, dayOver(d, i))),
     nights: DATES.map((d, i) => night(d, nightOver(d, i))),
@@ -47,7 +48,7 @@ describe('baseline', () => {
   });
 
   it('never invents findings without data', () => {
-    expect(analyze({ end: END, days: [], nights: [], targets: T, window: { start: '23:00', end: '23:30', basedOnNights: 3 }, care: false })).toEqual([]);
+    expect(analyze({ lang: 'lv', end: END, days: [], nights: [], targets: T, window: { start: '23:00', end: '23:30', basedOnNights: 3 }, care: false })).toEqual([]);
     // Four logged days are below every nutrition guard.
     const few = input({ days: DATES.slice(-4).map((d) => day(d, { totals: { kcal: 1000, proteinG: 30, carbsG: 100, fatG: 30, fibreG: 5 }, mealTypes: ['lunch', 'dinner'], mealsLogged: 2 })) });
     expect(kinds(few)).not.toContain('protein_gap');
@@ -148,6 +149,50 @@ describe('sleep and movement findings', () => {
     expect(find(down, 'steps_trend')).toMatchObject({ polarity: 'opportunity' });
     expect(find(down, 'steps_trend')!.fact).toContain('par 20 % mazāk');
     expect(kinds(input({}, (_d, i) => (i >= 21 ? { steps: 8000 } : {})))).not.toContain('steps_trend');
+  });
+});
+
+describe('English facts', () => {
+  const en = (...args: Parameters<typeof input>) => ({ ...input(...args), lang: 'en' as const });
+
+  it('the same findings, written in English with English number format', () => {
+    const low = new Set([15, 18, 21, 24]);
+    const protein = find(
+      en({}, (_d, i) => (low.has(i) ? { totals: { kcal: 1650, proteinG: 80, carbsG: 200, fatG: 55, fibreG: 22 }, proteinBySlot: { breakfast: 25, lunch: 35, snack: 10, dinner: 10 } } : {})),
+      'protein_gap',
+    )!;
+    expect(protein.fact).toBe('On 4 of 14 days protein was below 85% of the target (110 g); on those days dinner averaged 10 g, on other days 30 g.');
+    expect(find(en({}, (_d, i) => (i >= 22 ? { waterMl: 1500 } : {})), 'water_low')!.fact).toBe('On 6 of 14 days water was below 80% of the target (1.8 l of 2.3 l on average).');
+    const weekend = en({}, (d) => (weekdayOf(d) >= 5 ? { totals: { kcal: 2010, proteinG: 100, carbsG: 220, fatG: 70, fibreG: 22 } } : {}));
+    expect(find(weekend, 'weekend_shift')!.fact).toBe('2,010 kcal on average at weekends, 1,700 kcal on weekdays (+18%).');
+    expect(find(en({}, (_d, i) => (i === 20 || i === 25 ? { mealTypes: ['lunch', 'snack', 'dinner'], mealsLogged: 3 } : {})), 'breakfast_skipped')!.fact).toBe(
+      'On 2 of 14 days breakfast was not logged.',
+    );
+    const short = new Set([5, 12, 20]);
+    expect(find(en({}, (_d, i) => (short.has(i) ? { steps: 5000 } : {}), (_d, i) => (short.has(i) ? { totalMin: 360 } : {})), 'short_sleep_low_steps')!.fact).toBe(
+      'After 3 nights with less than 7 h of sleep, the next day averaged 5,000 steps — 33% fewer than on other days (7,500).',
+    );
+    const window = { start: '23:00', end: '23:30', basedOnNights: 14 };
+    expect(find(en({ window }, undefined, (_d, i) => (i >= 21 && i <= 25 ? { bedtime: '23:15' } : {})), 'bedtime_in_window')!.fact).toBe(
+      'On 5 of 7 nights bedtime was within the sleep window (23:00–23:30).',
+    );
+    expect(find(en({}, undefined, (_d, i) => (i >= 14 ? { bedtime: i % 2 ? '22:30' : '00:40' } : {})), 'bedtime_irregular')!.fact).toBe(
+      'Over the last 14 nights bedtime ranged from 22:30 to 00:40 (±65 min on average).',
+    );
+    expect(find(en({}, (_d, i) => (i >= 21 ? { steps: 8500 } : {})), 'steps_trend')!.fact).toBe(
+      '8,500 steps a day on average over the last 7 days — 13% more than in the previous 7 days (7,500).',
+    );
+    expect(find(en({}, (_d, i) => (i >= 23 ? { mealsLogged: 1, mealTypes: ['lunch'] } : {})), 'logging_gaps')!.fact).toBe(
+      'On 5 of 14 days fewer than 2 meals were logged, so the figures for those days are incomplete.',
+    );
+    expect(find(en({}, (_d, i) => (i >= 21 && i !== 23 && i !== 25 ? { waterMl: 2400 } : {})), 'consistency')!.fact).toBe('Water target reached on 5 of 7 days.');
+  });
+
+  it('the language changes the wording only: same kinds, strengths and data', () => {
+    const over = [{ window: { start: '23:00', end: '23:30', basedOnNights: 14 } }, (d: string, i: number) => ({ ...(i >= 21 ? { waterMl: 2400, steps: 9000 } : {}), ...(weekdayOf(d) >= 5 ? { totals: { kcal: 2100, proteinG: 100, carbsG: 230, fatG: 72, fibreG: 22 } } : {}) })] as const;
+    const strip = (list: ReturnType<typeof analyze>) => list.map(({ fact: _fact, ...rest }) => rest);
+    expect(strip(analyze(en(...over)))).toEqual(strip(analyze(input(...over))));
+    for (const f of analyze(en(...over))) expect(f.fact).not.toMatch(/[āčēģīķļņšūž]/i);
   });
 });
 

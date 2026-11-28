@@ -1,149 +1,222 @@
+import { pick, type Lang } from '../../../shared/i18n';
 import { ANDROID_RELEASE as APK } from './download';
-import { table } from './layout';
+import { HOME_PATH, table } from './layout';
 import { OWNER, POLICY_DATE, ownerLine } from './owner';
+import { deleteAccountEn, privacyEn, supportEn, termsEn } from './pages-en';
 
 /**
- * Public website pages (Latvian). The privacy policy describes what the code does; when data
- * handling changes (new provider, new data type, retention), update /privatums in the same PR.
+ * Public website pages in English (default) and Latvian. The home page is one markup with both
+ * texts side by side; the Latvian text pages are below and their English translations are in
+ * pages-en.ts (the Latvian privacy policy and terms are the originals and prevail).
+ *
+ * The privacy policy describes what the code does; when data handling changes (new provider,
+ * new data type, retention), update /privatums AND /privacy in the same PR.
  * Facts behind each section: backend/src/db/schema.ts, backend/src/ai/*, backend/src/services/gdpr.ts,
  * backend/src/services/photos.ts, src/lib/health/*, .railway/railway.ts.
  */
-export type Page = { path: string; title: string; description: string; body: () => string };
+export type PageKey = 'home' | 'privacy' | 'terms' | 'delete-account' | 'support';
+export type Page = { key: PageKey; lang: Lang; path: string; title: string; description: string; body: () => string };
 
 const mail = `<a href="mailto:${OWNER.email}">${OWNER.email}</a>`;
-const owner = ownerLine;
+const owner = () => ownerLine('lv');
 
-/** The Šodiena screen, drawn in HTML so the hero shows the product itself (sample day from CLAUDE.md). */
-function phone(): string {
+/** The Today (Šodiena) screen, drawn in HTML so the hero shows the product itself (sample day from CLAUDE.md). */
+function phone(lang: Lang): string {
+  const t = (en: string, lv: string) => pick(lang, en, lv);
   const c = 2 * Math.PI * 92;
-  return `<div class="phone" role="img" aria-label="ZestWell ekrāns Šodiena: 270 kcal vēl šodien, olbaltumvielas 68 no 110 g, ūdens 1,2 l, 6 430 soļi, miegs 6 h 40 min">
+  return `<div class="phone" role="img" aria-label="${t(
+    'ZestWell Today screen: 270 kcal left today, protein 68 of 110 g, water 1.2 l, 6,430 steps, sleep 6 h 40 min',
+    'ZestWell ekrāns Šodiena: 270 kcal vēl šodien, olbaltumvielas 68 no 110 g, ūdens 1,2 l, 6 430 soļi, miegs 6 h 40 min',
+  )}">
 <div class="screen" aria-hidden="true">
   <div class="p-status"><span>9:41</span><span>100%</span></div>
-  <div class="p-head"><div><div class="p-date">trešdiena, 11. novembris</div><div class="p-hello">Labrīt, Ilze</div></div><div class="p-avatar">I</div></div>
+  <div class="p-head"><div><div class="p-date">${t('Wednesday, 11 November', 'trešdiena, 11. novembris')}</div><div class="p-hello">${t('Good morning, Ilze', 'Labrīt, Ilze')}</div></div><div class="p-avatar">I</div></div>
   <div class="p-ring">
     <svg width="196" height="196" viewBox="0 0 196 196"><circle cx="98" cy="98" r="92" fill="none" stroke="#1E2A23" stroke-width="6"/><circle cx="98" cy="98" r="92" fill="none" stroke="#6CCB94" stroke-width="6" stroke-linecap="round" stroke-dasharray="${(c * 0.846).toFixed(1)} ${c.toFixed(1)}" transform="rotate(-90 98 98)"/></svg>
-    <div><b>270</b><span>kcal vēl šodien</span></div>
+    <div><b>270</b><span>${t('kcal left today', 'kcal vēl šodien')}</span></div>
   </div>
   <div class="p-macros">
-    <div><span>Olbaltumv.</span><b>68 / 110 g</b><i style="--v:62%;--c:#F29468"></i></div>
-    <div><span>Ogļhidrāti</span><b>160 / 190 g</b><i style="--v:84%;--c:#EDC060"></i></div>
-    <div><span>Tauki</span><b>52 / 60 g</b><i style="--v:87%;--c:#C29BDB"></i></div>
+    <div><span>${t('Protein', 'Olbaltumv.')}</span><b>68 / 110 g</b><i style="--v:62%;--c:#F29468"></i></div>
+    <div><span>${t('Carbs', 'Ogļhidrāti')}</span><b>160 / 190 g</b><i style="--v:84%;--c:#EDC060"></i></div>
+    <div><span>${t('Fat', 'Tauki')}</span><b>52 / 60 g</b><i style="--v:87%;--c:#C29BDB"></i></div>
   </div>
-  <div class="p-focus"><b>Šodienas fokuss</b><p>68 g olbaltumvielu jau ir, vēl 42 g. Biezpiens vakariņās dod +18 g.</p><span>Labi, pamēģināšu</span></div>
+  <div class="p-focus"><b>${t("Today's focus", 'Šodienas fokuss')}</b><p>${t(
+    '68 g of protein so far, 42 g to go. Cottage cheese at dinner adds 18 g.',
+    '68 g olbaltumvielu jau ir, vēl 42 g. Biezpiens vakariņās dod +18 g.',
+  )}</p><span>${t("OK, I'll try it", 'Labi, pamēģināšu')}</span></div>
   <div class="p-tiles">
-    <div><span>Ūdens</span><b>1,2 l</b></div>
-    <div><span>Soļi</span><b>6 430</b></div>
-    <div><span>Miegs</span><b>6 h 40</b></div>
+    <div><span>${t('Water', 'Ūdens')}</span><b>${t('1.2 l', '1,2 l')}</b></div>
+    <div><span>${t('Steps', 'Soļi')}</span><b>${t('6,430', '6 430')}</b></div>
+    <div><span>${t('Sleep', 'Miegs')}</span><b>6 h 40</b></div>
   </div>
-  <div class="p-tabs"><span class="on">Šodiena</span><span>Uzturs</span><span class="plus">+</span><span>Kustība</span><span>Miegs</span></div>
+  <div class="p-tabs"><span class="on">${t('Today', 'Šodiena')}</span><span>${t('Food', 'Uzturs')}</span><span class="plus">+</span><span>${t('Move', 'Kustība')}</span><span>${t('Sleep', 'Miegs')}</span></div>
 </div></div>`;
 }
 
 /** Steps per hour from 06:00; the day is read at 13:10, so the hours up to 22:00 are still empty. */
 const STEP_HOURS = [8, 34, 62, 28, 22, 46, 88, 52];
 
-function home(): string {
+function home(lang: Lang): string {
+  const t = (en: string, lv: string) => pick(lang, en, lv);
+  const download = t('Download the Android app', 'Lejupielādēt Android lietotni');
   const cols = Array.from({ length: 17 }, (_, i) => (i < STEP_HOURS.length ? `<i style="--h:${STEP_HOURS[i]}%"></i>` : `<i class="rest" style="--h:4%"></i>`)).join('');
   return `
 <section class="hero"><div class="wrap">
   <div class="hero-copy">
-    <h1>Tava diena vienā skatā.</h1>
-    <p class="lead">Uzturs, kustība, pulss un miegs vienuviet. Nofotografē maltīti, pārējais ienāk no pulksteņa, un padomi skan tavā tonī.</p>
-    <a class="btn" href="${APK.url}" download>Lejupielādēt Android lietotni</a>
-    <p class="meta">Testa versija ${APK.version}, ${APK.sizeMb} MB, Android ${APK.minAndroid} vai jaunāka. Drīzumā Google Play, vēlāk arī App Store.</p>
+    <h1>${t('Your day at a glance.', 'Tava diena vienā skatā.')}</h1>
+    <p class="lead">${t(
+      'Food, movement, heart rate and sleep in one place. Take a photo of your meal, the rest comes in from your watch, and the tips arrive in your tone.',
+      'Uzturs, kustība, pulss un miegs vienuviet. Nofotografē maltīti, pārējais ienāk no pulksteņa, un padomi skan tavā tonī.',
+    )}</p>
+    <a class="btn" href="${APK.url}" download>${download}</a>
+    <p class="meta">${t(
+      `Test version ${APK.version}, ${APK.sizeMb} MB, Android ${APK.minAndroid} or newer. Coming soon to Google Play, and later to the App Store.`,
+      `Testa versija ${APK.version}, ${APK.sizeMb} MB, Android ${APK.minAndroid} vai jaunāka. Drīzumā Google Play, vēlāk arī App Store.`,
+    )}</p>
   </div>
-  ${phone()}
+  ${phone(lang)}
 </div></section>
 
 <section class="moment m-morning"><div class="wrap">
-  <div class="time">07:40<span>Rīts</span></div>
+  <div class="time">07:40<span>${t('Morning', 'Rīts')}</span></div>
   <div>
-    <h2>Nofotografē brokastis.</h2>
-    <p>Viens foto, un ZestWell aptuveni novērtē kalorijas, olbaltumvielas, ogļhidrātus, taukus, šķiedrvielas un kalciju. Ja kaut kas nav precīzi, izlabo un saglabā.</p>
+    <h2>${t('Take a photo of breakfast.', 'Nofotografē brokastis.')}</h2>
+    <p>${t(
+      'One photo, and ZestWell gives a rough estimate of the calories, protein, carbs, fat, fibre and calcium. If something is not quite right, correct it and save.',
+      'Viens foto, un ZestWell aptuveni novērtē kalorijas, olbaltumvielas, ogļhidrātus, taukus, šķiedrvielas un kalciju. Ja kaut kas nav precīzi, izlabo un saglabā.',
+    )}</p>
   </div>
   <div class="ui">
     <div class="plate"><svg width="150" height="150" viewBox="0 0 150 150" aria-hidden="true"><circle cx="75" cy="75" r="70" fill="#EFE9DC"/><circle cx="75" cy="75" r="58" fill="#D9BB8C"/><circle cx="62" cy="64" r="25" fill="#FAF7EF"/><g fill="#3B4A86"><circle cx="96" cy="58" r="7"/><circle cx="104" cy="74" r="7"/><circle cx="90" cy="76" r="7"/><circle cx="98" cy="92" r="7"/><circle cx="52" cy="100" r="7"/></g><path d="M70 104q10-12 22 0q-12 8-22 0z" fill="#6CCB94"/></svg></div>
-    <small>Brokastis, 07:40</small>
+    <small>${t('Breakfast, 07:40', 'Brokastis, 07:40')}</small>
     <div class="big">420<em>kcal</em></div>
     <ul class="rows">
-      <li><span style="--c:#D16B3A">Olbaltumvielas</span><b>18 g</b></li>
-      <li><span style="--c:#B07A12">Ogļhidrāti</span><b>58 g</b></li>
-      <li><span style="--c:#8E6BA8">Tauki</span><b>11 g</b></li>
-      <li><span style="--c:#5F8B3A">Šķiedrvielas</span><b>7 g</b></li>
-      <li><span style="--c:#4E73C7">Kalcijs, aptuveni</span><b>210 mg</b></li>
+      <li><span style="--c:#D16B3A">${t('Protein', 'Olbaltumvielas')}</span><b>18 g</b></li>
+      <li><span style="--c:#B07A12">${t('Carbs', 'Ogļhidrāti')}</span><b>58 g</b></li>
+      <li><span style="--c:#8E6BA8">${t('Fat', 'Tauki')}</span><b>11 g</b></li>
+      <li><span style="--c:#5F8B3A">${t('Fibre', 'Šķiedrvielas')}</span><b>7 g</b></li>
+      <li><span style="--c:#4E73C7">${t('Calcium, approximately', 'Kalcijs, aptuveni')}</span><b>210 mg</b></li>
     </ul>
   </div>
 </div></section>
 
 <section class="moment m-day"><div class="wrap">
-  <div class="time">13:10<span>Diena</span></div>
+  <div class="time">13:10<span>${t('Daytime', 'Diena')}</span></div>
   <div>
-    <h2>Pulkstenis jau zina pārējo.</h2>
-    <p>Soļi, pulss, treniņi un miegs ienāk no Health Connect. Mēs tos tikai lasām un nekad neko nemainām.</p>
+    <h2>${t('Your watch already knows the rest.', 'Pulkstenis jau zina pārējo.')}</h2>
+    <p>${t(
+      'Steps, heart rate, workouts and sleep come in from Health Connect. We only read them and never change anything.',
+      'Soļi, pulss, treniņi un miegs ienāk no Health Connect. Mēs tos tikai lasām un nekad neko nemainām.',
+    )}</p>
   </div>
   <div class="ui">
-    <small>Soļi šodien</small>
-    <div class="big">6 430<em>no 8 000</em></div>
+    <small>${t('Steps today', 'Soļi šodien')}</small>
+    <div class="big">${t('6,430<em>of 8,000</em>', '6 430<em>no 8 000</em>')}</div>
     <div class="cols">${cols}</div>
     <div class="axis"><span>06</span><span>10</span><span>14</span><span>18</span><span>22</span></div>
-    <div class="pair"><div><small>Pulss miera stāvoklī</small><b>61</b></div><div><small>HRV</small><b>42 ms</b></div></div>
-    <small style="margin-top:18px">Dati no Health Connect</small>
+    <div class="pair"><div><small>${t('Resting heart rate', 'Pulss miera stāvoklī')}</small><b>61</b></div><div><small>HRV</small><b>42 ms</b></div></div>
+    <small style="margin-top:18px">${t('Data from Health Connect', 'Dati no Health Connect')}</small>
   </div>
 </div></section>
 
 <section class="moment m-evening"><div class="wrap">
-  <div class="time">18:30<span>Vakars</span></div>
+  <div class="time">18:30<span>${t('Evening', 'Vakars')}</span></div>
   <div>
-    <h2>Tie paši dati. Tavs tonis.</h2>
-    <p>Īss personības tests sākumā, 20 apgalvojumi, nosaka, kā ZestWell ar tevi runā: ar plānu un skaitļiem, ar kaut ko jaunu vai maigi un bez spiediena.</p>
-    <p class="note">Šis nav klīnisks vai diagnostisks tests. Toni vari mainīt un profilu dzēst jebkurā brīdī.</p>
+    <h2>${t('The same data. Your tone.', 'Tie paši dati. Tavs tonis.')}</h2>
+    <p>${t(
+      'A short personality test at the start, 20 statements, decides how ZestWell talks to you: with a plan and numbers, with something new, or gently and with no pressure.',
+      'Īss personības tests sākumā, 20 apgalvojumi, nosaka, kā ZestWell ar tevi runā: ar plānu un skaitļiem, ar kaut ko jaunu vai maigi un bez spiediena.',
+    )}</p>
+    <p class="note">${t(
+      'This is not a clinical or diagnostic test. You can change the tone and delete the profile at any time.',
+      'Šis nav klīnisks vai diagnostisks tests. Toni vari mainīt un profilu dzēst jebkurā brīdī.',
+    )}</p>
   </div>
   <div class="tones">
-    <div class="tone on"><b>Plāns un skaitļi</b><p>68 g olbaltumvielu jau ir, vēl 42 g. Plāns: biezpiens vakariņās (+18 g), vista rīt pusdienās (+30 g).</p></div>
-    <div class="tone"><b>Dažādība un jaunais</b><p>Ideja šodienai: lēcu zupa ar ciedru riekstiem. Tā papildinās šķiedrvielas, un būs kaut kas jauns.</p></div>
-    <div class="tone"><b>Maigi, bez spiediena</b><p>Miegs bija īsāks, tas ir normāli. Šodien bez spiediena. Ja sanāk, 15 minūšu pastaiga.</p></div>
+    <div class="tone on"><b>${t('Plan and numbers', 'Plāns un skaitļi')}</b><p>${t(
+      '68 g of protein so far, 42 g to go. The plan: cottage cheese at dinner (+18 g), chicken for lunch tomorrow (+30 g).',
+      '68 g olbaltumvielu jau ir, vēl 42 g. Plāns: biezpiens vakariņās (+18 g), vista rīt pusdienās (+30 g).',
+    )}</p></div>
+    <div class="tone"><b>${t('Variety and something new', 'Dažādība un jaunais')}</b><p>${t(
+      'An idea for today: lentil soup with pine nuts. It adds to your fibre, and it is something new.',
+      'Ideja šodienai: lēcu zupa ar ciedru riekstiem. Tā papildinās šķiedrvielas, un būs kaut kas jauns.',
+    )}</p></div>
+    <div class="tone"><b>${t('Gentle, no pressure', 'Maigi, bez spiediena')}</b><p>${t(
+      'Sleep was shorter, and that is normal. No pressure today. If it works out, a 15-minute walk.',
+      'Miegs bija īsāks, tas ir normāli. Šodien bez spiediena. Ja sanāk, 15 minūšu pastaiga.',
+    )}</p></div>
   </div>
 </div></section>
 
 <section class="moment m-night"><div class="wrap">
-  <div class="time">23:00<span>Nakts</span></div>
+  <div class="time">23:00<span>${t('Night', 'Nakts')}</span></div>
   <div>
-    <h2>Laiks gulēt, kad tas der tev.</h2>
-    <p>Vakarā ZestWell atgādina par tavu miega logu. No rīta redzi, cik gulēji un kā dalījās dziļais, REM un vieglais miegs.</p>
+    <h2>${t('Bedtime, when it suits you.', 'Laiks gulēt, kad tas der tev.')}</h2>
+    <p>${t(
+      'In the evening ZestWell reminds you of your sleep window. In the morning you see how long you slept and how the night divided into deep, REM and light sleep.',
+      'Vakarā ZestWell atgādina par tavu miega logu. No rīta redzi, cik gulēji un kā dalījās dziļais, REM un vieglais miegs.',
+    )}</p>
   </div>
   <div class="ui">
-    <small>Pagājušajā naktī</small>
+    <small>${t('Last night', 'Pagājušajā naktī')}</small>
     <div class="big">6 h 40<em>min</em></div>
     <div class="stages"><i style="flex:65;background:#7486D6"></i><i style="flex:80;background:#9AA9EC"></i><i style="flex:255;background:#C9D1F5"></i></div>
-    <div class="legend"><span style="--c:#7486D6">Dziļais 1 h 05</span><span style="--c:#9AA9EC">REM 1 h 20</span><span style="--c:#C9D1F5">Vieglais 4 h 15</span></div>
-    <div class="window"><small>Miega logs šovakar</small><b>23:00–23:30</b></div>
+    <div class="legend"><span style="--c:#7486D6">${t('Deep', 'Dziļais')} 1 h 05</span><span style="--c:#9AA9EC">REM 1 h 20</span><span style="--c:#C9D1F5">${t('Light', 'Vieglais')} 4 h 15</span></div>
+    <div class="window"><small>${t('Sleep window tonight', 'Miega logs šovakar')}</small><b>23:00–23:30</b></div>
   </div>
 </div></section>
 
 <section class="promise"><div class="wrap">
-  <h2>Ieradumi, nevis diētas.</h2>
-  <p class="said">“68 g jau ir, vēl 42 g.”</p>
-  <p class="blurb">Tā ZestWell runā par tavu dienu: vispirms tas, kas jau izdarīts. Nekādas sarkanās krāsas par pārsniegtu mērķi.</p>
+  <h2>${t('Habits, not diets.', 'Ieradumi, nevis diētas.')}</h2>
+  <p class="said">${t('“68 g so far, 42 g to go.”', '“68 g jau ir, vēl 42 g.”')}</p>
+  <p class="blurb">${t(
+    'That is how ZestWell talks about your day: what is already done comes first. Nothing turns red when you go past a target.',
+    'Tā ZestWell runā par tavu dienu: vispirms tas, kas jau izdarīts. Nekādas sarkanās krāsas par pārsniegtu mērķi.',
+  )}</p>
   <div class="trust">
-    <div><h3>Tavi dati paliek ES</h3><p>Datubāze, foto un serveris atrodas Eiropas Savienībā.</p></div>
-    <div><h3>Bez reklāmām un izsekošanas</h3><p>Lietotnē nav reklāmu un analītikas rīku. Datus nepārdodam.</p></div>
-    <div><h3>Eksportē vai dzēs jebkurā brīdī</h3><p>Visus savus datus vari saņemt failā vai dzēst no lietotnes.</p></div>
+    <div><h3>${t('Your data stays in the EU', 'Tavi dati paliek ES')}</h3><p>${t(
+      'The database, the photos and the server are in the European Union.',
+      'Datubāze, foto un serveris atrodas Eiropas Savienībā.',
+    )}</p></div>
+    <div><h3>${t('No ads, no tracking', 'Bez reklāmām un izsekošanas')}</h3><p>${t(
+      'The app has no ads and no analytics tools. We do not sell data.',
+      'Lietotnē nav reklāmu un analītikas rīku. Datus nepārdodam.',
+    )}</p></div>
+    <div><h3>${t('Export or delete at any time', 'Eksportē vai dzēs jebkurā brīdī')}</h3><p>${t(
+      'You can get all your data as a file or delete it from the app.',
+      'Visus savus datus vari saņemt failā vai dzēst no lietotnes.',
+    )}</p></div>
   </div>
 </div></section>
 
 <section class="install" id="instalet"><div class="wrap">
   <div>
-    <h2>Izmēģini testa versiju.</h2>
-    <a class="btn dark" href="${APK.url}" download>Lejupielādēt Android lietotni</a>
-    <p class="meta">Versija ${APK.version}, ${APK.sizeMb} MB, Android ${APK.minAndroid} vai jaunāka. Jautājumi? Raksti ${mail}.</p>
+    <h2>${t('Try the test version.', 'Izmēģini testa versiju.')}</h2>
+    <a class="btn dark" href="${APK.url}" download>${download}</a>
+    <p class="meta">${t(
+      `Version ${APK.version}, ${APK.sizeMb} MB, Android ${APK.minAndroid} or newer. Questions? Write to ${mail}.`,
+      `Versija ${APK.version}, ${APK.sizeMb} MB, Android ${APK.minAndroid} vai jaunāka. Jautājumi? Raksti ${mail}.`,
+    )}</p>
   </div>
   <div>
     <ol class="steps">
-      <li><span>Atver šo lapu Android telefonā un pieskaries <b>Lejupielādēt Android lietotni</b>.</span></li>
-      <li><span>Atver lejupielādēto failu <b>zestwell.apk</b>. Ja telefons jautā, atļauj pārlūkam instalēt nezināmas lietotnes.</span></li>
-      <li><span>Pieskaries <b>Instalēt</b>, atver ZestWell un pieslēdzies ar <span class="nb">e-pastu</span>.</span></li>
+      <li><span>${t(
+        `Open this page on your Android phone and tap <b>${download}</b>.`,
+        `Atver šo lapu Android telefonā un pieskaries <b>${download}</b>.`,
+      )}</span></li>
+      <li><span>${t(
+        'Open the downloaded file <b>zestwell.apk</b>. If your phone asks, allow the browser to install unknown apps.',
+        'Atver lejupielādēto failu <b>zestwell.apk</b>. Ja telefons jautā, atļauj pārlūkam instalēt nezināmas lietotnes.',
+      )}</span></li>
+      <li><span>${t(
+        'Tap <b>Install</b>, open ZestWell and sign in with your <span class="nb">e-mail</span>.',
+        'Pieskaries <b>Instalēt</b>, atver ZestWell un pieslēdzies ar <span class="nb">e-pastu</span>.',
+      )}</span></li>
     </ol>
-    <p class="sha">Ja telefonā jau ir agrāka ZestWell vai Balanss testa versija un instalēšana neizdodas, vispirms to atinstalē. Faila SHA-256: <code>${APK.sha256}</code></p>
+    <p class="sha">${t(
+      'If an earlier ZestWell test version is already on your phone and the installation fails, uninstall it first. SHA-256 of the file:',
+      'Ja telefonā jau ir agrāka ZestWell testa versija un instalēšana neizdodas, vispirms to atinstalē. Faila SHA-256:',
+    )} <code>${APK.sha256}</code></p>
   </div>
 </div></section>`;
 }
@@ -152,7 +225,7 @@ function privacy(): string {
   return `
 <article>
 <h1>Privātuma politika</h1>
-<p class="muted">Spēkā no ${POLICY_DATE}.</p>
+<p class="muted">Spēkā no ${POLICY_DATE.lv}.</p>
 <p>Šī politika skaidro, kādus datus apstrādā lietotne ZestWell un vietne zestwell.app, kāpēc, cik ilgi un kādas ir tavas tiesības. Daļa datu (veselības dati un personības testa rezultāti) ir īpašu kategoriju dati saskaņā ar Vispārīgo datu aizsardzības regulu (VDAR), tāpēc tos apstrādājam tikai ar tavu skaidru piekrišanu un tikai tik, cik vajag lietotnes darbībai.</p>
 
 <h2>1. Pārzinis</h2>
@@ -162,10 +235,11 @@ function privacy(): string {
 ${table(
   ['Dati', 'No kurienes', 'Kam'],
   [
-    [`<b>Konts:</b> e-pasta adrese; Google vai Apple konta identifikators; vārds, ja to nodod Google vai Apple.`, `Tu, pieslēdzoties`, `Pieslēgšanās, konta pārvaldība`],
+    [`<b>Konts:</b> e-pasta adrese; Google vai Apple konta identifikators; vārds, ja to nodod Google vai Apple; lietotnes valoda (angļu vai latviešu).`, `Tu, pieslēdzoties`, `Pieslēgšanās, konta pārvaldība; padomi, atgādinājumi un e-pasti tavā valodā`],
     [`<b>Profils:</b> vecums, dzimums, augums, svars, aktivitātes līmenis, mērķi, vēlamais svars, ēšanas paradumi (piemēram, veģetārs, no kā izvairies, īss apraksts par paradumiem).`, `Tu`, `Dienas mērķu aprēķins, piemēroti ieteikumi`],
     [`<b>Uzturs:</b> maltītes, produkti, porcijas, uzturvērtības, ūdens, svars, izlase, produkti ledusskapī. Maltīšu foto.`, `Tu`, `Dienas pārskats, foto analīze`],
     [`<b>Veselības dati no Health Connect</b> (tikai lasīšana): soļi, aktīvās kalorijas, pulss miera stāvoklī, sirdsdarbības mainība (HRV), miegs un tā fāzes, treniņi (veids, ilgums, vidējais pulss, pulsa zonas), svars, ierīču nosaukumi.`, `Health Connect tavā telefonā, ar tavu atļauju`, `Kustības un miega pārskats`],
+    [`<b>Soļi no telefona soļu sensora</b>, ja izvēlies skaitīt soļus ar telefonu (bez pulksteņa): soļu skaits pa dienām, no tā aprēķinātās aktīvās kalorijas, telefona modeļa nosaukums.`, `Tavs telefons, ar tavu atļauju (fiziskā aktivitāte)`, `Kustības pārskats`],
     [`<b>Personības tests:</b> 20 atbildes, piecu īpašību līmeņi un no tiem izvēlētais komunikācijas tonis.`, `Tu, ja izvēlies pildīt testu`, `Padomu un atgādinājumu tonis`],
     [`<b>Ieteikumi un atgriezeniskā saite:</b> padomi, nedēļas jautājumi un tavas atbildes, pieņemtie, noraidītie un ziņotie padomi, nedēļas kopsavilkumi, receptes.`, `Lietotne, tu`, `Personalizēti, neatkārtojoši ieteikumi`],
     [`<b>Iestatījumi:</b> atgādinājumi, tonis, AI personalizācija, laika josla, pilsēta brīvā laika idejām.`, `Tu`, `Lietotnes darbība`],
@@ -246,7 +320,7 @@ function terms(): string {
   return `
 <article>
 <h1>Lietošanas noteikumi</h1>
-<p class="muted">Spēkā no ${POLICY_DATE}.</p>
+<p class="muted">Spēkā no ${POLICY_DATE.lv}.</p>
 <p>Šie noteikumi ir vienošanās starp tevi un ${owner()} (“mēs”) par lietotnes ZestWell lietošanu. Lietojot lietotni, tu piekrīti šiem noteikumiem un <a href="/privatums">privātuma politikai</a>.</p>
 
 <h2>1. Kas ir ZestWell</h2>
@@ -310,7 +384,7 @@ function deleteAccount(): string {
 <ul>
 <li>Konts, profils, mērķi un iestatījumi.</li>
 <li>Visas maltītes, foto, ūdens, svars, izlase un produkti ledusskapī.</li>
-<li>Visi no Health Connect saņemtie dati: soļi, pulss, miegs, treniņi.</li>
+<li>Visi no Health Connect vai telefona soļu sensora saņemtie dati: soļi, pulss, miegs, treniņi.</li>
 <li>Personības testa rezultāti, padomi, jautājumi, kopsavilkumi un receptes.</li>
 <li>Paziņojumu un pieslēgšanās marķieri.</li>
 </ul>
@@ -354,18 +428,35 @@ function support(): string {
 </article>`;
 }
 
+/** The 404 is English with a way into both languages (an unknown path does not tell us the visitor's language). */
 export function notFoundBody(): string {
   return `
 <section>
-<h1>Šāda lapa nav atrasta</h1>
-<p>Iespējams, saite ir novecojusi. <a href="/">Uz sākumu</a></p>
+<h1>Page not found</h1>
+<p>The link may be out of date. <a href="${HOME_PATH.en}">Go to the home page</a></p>
+<p lang="lv">Šāda lapa nav atrasta. <a href="${HOME_PATH.lv}" hreflang="lv">Uz sākumu latviski</a></p>
 </section>`;
 }
 
+/**
+ * Every page in both languages. English is the default and takes the short paths; the Latvian
+ * text pages keep the paths that released app versions and store listings link to.
+ */
 export const PAGES: Page[] = [
-  { path: '/', title: 'ZestWell', description: 'Uzturs, kustība, pulss un miegs vienā vienkāršā ikdienas skatā, ar padomiem tev piemērotā tonī.', body: home },
-  { path: '/privatums', title: 'Privātuma politika', description: 'Kādus datus apstrādā ZestWell, kāpēc, cik ilgi un kādas ir tavas tiesības.', body: privacy },
-  { path: '/noteikumi', title: 'Lietošanas noteikumi', description: 'ZestWell lietošanas noteikumi un ZestWell Pro abonements.', body: terms },
-  { path: '/dzest-kontu', title: 'Konta dzēšana', description: 'Kā dzēst savu ZestWell kontu un visus datus.', body: deleteAccount },
-  { path: '/atbalsts', title: 'Atbalsts', description: 'ZestWell atbalsts un biežākie jautājumi.', body: support },
+  { key: 'home', lang: 'en', path: HOME_PATH.en, title: 'ZestWell', description: 'Food, movement, heart rate and sleep in one simple daily view, with tips in a tone that suits you.', body: () => home('en') },
+  { key: 'privacy', lang: 'en', path: '/privacy', title: 'Privacy policy', description: 'What data ZestWell processes, why, for how long, and what your rights are.', body: privacyEn },
+  { key: 'terms', lang: 'en', path: '/terms', title: 'Terms of use', description: 'The ZestWell terms of use and the ZestWell Pro subscription.', body: termsEn },
+  { key: 'delete-account', lang: 'en', path: '/delete-account', title: 'Delete account', description: 'How to delete your ZestWell account and all your data.', body: deleteAccountEn },
+  { key: 'support', lang: 'en', path: '/support', title: 'Support', description: 'ZestWell support and frequently asked questions.', body: supportEn },
+  { key: 'home', lang: 'lv', path: HOME_PATH.lv, title: 'ZestWell', description: 'Uzturs, kustība, pulss un miegs vienā vienkāršā ikdienas skatā, ar padomiem tev piemērotā tonī.', body: () => home('lv') },
+  { key: 'privacy', lang: 'lv', path: '/privatums', title: 'Privātuma politika', description: 'Kādus datus apstrādā ZestWell, kāpēc, cik ilgi un kādas ir tavas tiesības.', body: privacy },
+  { key: 'terms', lang: 'lv', path: '/noteikumi', title: 'Lietošanas noteikumi', description: 'ZestWell lietošanas noteikumi un ZestWell Pro abonements.', body: terms },
+  { key: 'delete-account', lang: 'lv', path: '/dzest-kontu', title: 'Konta dzēšana', description: 'Kā dzēst savu ZestWell kontu un visus datus.', body: deleteAccount },
+  { key: 'support', lang: 'lv', path: '/atbalsts', title: 'Atbalsts', description: 'ZestWell atbalsts un biežākie jautājumi.', body: support },
 ];
+
+/** Paths of the same page in both languages (for the language link and the hreflang tags). */
+export function alternates(page: Page): Record<Lang, string> {
+  const pathIn = (lang: Lang) => PAGES.find((p) => p.key === page.key && p.lang === lang)!.path;
+  return { en: pathIn('en'), lv: pathIn('lv') };
+}

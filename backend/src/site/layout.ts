@@ -1,10 +1,18 @@
+import { LANG_NAME, type Lang } from '../../../shared/i18n';
 import { OWNER, ownerLine } from './owner';
 
 /**
  * Shared HTML shell for the public website (zestwell.app). Plain server-rendered HTML:
  * no JavaScript, no cookies, no third-party requests. Manrope is served from this host
  * (see fonts.ts), so visitors' IP addresses are not sent to a font CDN.
+ *
+ * Two languages: English is the default (/, /privacy, …), Latvian lives at /lv and the
+ * Latvian paths that released app versions and store listings link to (/privatums, …).
+ * Every page links to itself in the other language with a plain <a>.
  */
+
+/** Home page of each language; the paths of the other pages are in pages.ts. */
+export const HOME_PATH: Record<Lang, string> = { en: '/', lv: '/lv' };
 
 /** The ZestWell mark: same geometry as src/components/Brand.tsx and scripts/make_logo.py. */
 export function logoSvg(size: number): string {
@@ -36,11 +44,52 @@ ${body}
 </table></div>`;
 }
 
-const NAV = [
-  { href: '/privatums', label: 'Privātums' },
-  { href: '/noteikumi', label: 'Noteikumi' },
-  { href: '/atbalsts', label: 'Atbalsts' },
-];
+type NavLink = { href: string; label: string };
+
+const NAV: Record<Lang, NavLink[]> = {
+  en: [
+    { href: '/privacy', label: 'Privacy' },
+    { href: '/terms', label: 'Terms' },
+    { href: '/support', label: 'Support' },
+  ],
+  lv: [
+    { href: '/privatums', label: 'Privātums' },
+    { href: '/noteikumi', label: 'Noteikumi' },
+    { href: '/atbalsts', label: 'Atbalsts' },
+  ],
+};
+
+/** Text of the shell itself (head, navigation labels, footer). */
+const TEXT: Record<Lang, { homeTitle: string; ogLocale: string; mainNav: string; legalNav: string; footerNav: NavLink[]; disclaimer: string }> = {
+  en: {
+    homeTitle: 'ZestWell — your daily health companion',
+    ogLocale: 'en_GB',
+    mainNav: 'Main navigation',
+    legalNav: 'Legal information',
+    footerNav: [
+      { href: '/privacy', label: 'Privacy policy' },
+      { href: '/terms', label: 'Terms of use' },
+      { href: '/delete-account', label: 'Delete account' },
+      { href: '/support', label: 'Support' },
+    ],
+    disclaimer:
+      'ZestWell is a companion for everyday habits, not a medical device. It does not give diagnoses or treatment advice. If you have a health condition, talk your targets and diet over with your doctor.',
+  },
+  lv: {
+    homeTitle: 'ZestWell — ikdienas veselības pavadonis',
+    ogLocale: 'lv_LV',
+    mainNav: 'Galvenā navigācija',
+    legalNav: 'Juridiskā informācija',
+    footerNav: [
+      { href: '/privatums', label: 'Privātuma politika' },
+      { href: '/noteikumi', label: 'Lietošanas noteikumi' },
+      { href: '/dzest-kontu', label: 'Konta dzēšana' },
+      { href: '/atbalsts', label: 'Atbalsts' },
+    ],
+    disclaimer:
+      'ZestWell ir ikdienas ieradumu pavadonis, nevis medicīniska ierīce. Tas nesniedz diagnozes vai ārstēšanas ieteikumus. Ja tev ir veselības stāvoklis, mērķus un uzturu pārrunā ar ārstu.',
+  },
+};
 
 export const FONT_WEIGHTS = [300, 400, 600, 700] as const;
 
@@ -71,7 +120,7 @@ b{font-weight:700}
 .top{padding:20px 0}
 .top .wrap{display:flex;align-items:center;justify-content:space-between;gap:12px}
 .brand{display:inline-flex;align-items:center;gap:10px;min-height:44px;text-decoration:none;color:inherit;font-size:20px;font-weight:600;letter-spacing:-.02em}
-.top nav{display:flex;gap:4px}
+.top nav{display:flex;flex-wrap:wrap;justify-content:flex-end;gap:4px}
 .top nav a{display:inline-flex;align-items:center;min-height:44px;padding:0 14px;border-radius:22px;text-decoration:none;color:inherit;opacity:.72;font-size:15px;font-weight:600}
 .top nav a:hover,.top nav a[aria-current=page]{opacity:1}
 .top nav a[aria-current=page]{background:var(--soft)}
@@ -221,27 +270,58 @@ footer p{margin:0 0 10px;max-width:38em}
 @media (max-width:600px){
 body{font-size:17px}
 .wrap{padding:0 20px}
-.top nav a{padding:0 9px;font-size:14px}
+.top .wrap{gap:8px}
+.top nav{gap:0}
+.top nav a{padding:0 7px;font-size:14px}
 .brand span{display:none}
 .btn{width:100%}
 .phone{width:300px}
 .ui{padding:22px}
 table,tbody,tr,td{display:block;width:100%}tr:first-child{display:none}tr{padding:12px 0;border-bottom:1px solid var(--line)}td{border:0;padding:2px 0}
 td[data-label]::before{content:attr(data-label) ": ";font-weight:700;color:var(--fg2)}
+}
+@media (max-width:359px){
+.top nav a{padding:0 4px;font-size:13px}
 }`;
 
-export function layout(opts: { title: string; description: string; path: string; body: string; webUrl: string }): string {
-  const home = opts.path === '/';
-  const nav = NAV.map((n) => `<a href="${n.href}"${n.href === opts.path ? ' aria-current="page"' : ''}>${n.label}</a>`).join('');
-  const title = home ? 'ZestWell — ikdienas veselības pavadonis' : `${opts.title} · ZestWell`;
+export type LayoutOptions = {
+  lang: Lang;
+  title: string;
+  description: string;
+  /** Path of this page (used for the canonical URL and the current nav item). */
+  path: string;
+  /** The same page in each language. Left out for pages that have no counterpart (the 404). */
+  alternates?: Record<Lang, string>;
+  /** The home page has its own full-width sections and a header that sits on the hero. */
+  home?: boolean;
+  body: string;
+  webUrl: string;
+};
+
+export function layout(opts: LayoutOptions): string {
+  const { lang, webUrl } = opts;
+  const home = opts.home === true;
+  const t = TEXT[lang];
+  const other: Lang = lang === 'en' ? 'lv' : 'en';
+  const otherHref = opts.alternates ? opts.alternates[other] : HOME_PATH[other];
+  const langLink = (label: string) => `<a class="lang" href="${otherHref}" lang="${other}" hreflang="${other}" title="${LANG_NAME[other]}">${label}</a>`;
+  const nav = NAV[lang].map((n) => `<a href="${n.href}"${n.href === opts.path ? ' aria-current="page"' : ''}>${n.label}</a>`).join('');
+  const title = home ? t.homeTitle : `${opts.title} · ZestWell`;
+  // Indexable pages name themselves and their translation; the 404 has neither.
+  const links = opts.alternates
+    ? `<link rel="canonical" href="${webUrl}${opts.path}">
+<link rel="alternate" hreflang="en" href="${webUrl}${opts.alternates.en}">
+<link rel="alternate" hreflang="lv" href="${webUrl}${opts.alternates.lv}">
+<link rel="alternate" hreflang="x-default" href="${webUrl}${opts.alternates.en}">`
+    : `<meta name="robots" content="noindex">`;
   return `<!doctype html>
-<html lang="lv">
+<html lang="${lang}">
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width,initial-scale=1">
 <title>${title}</title>
 <meta name="description" content="${opts.description}">
-<link rel="canonical" href="${opts.webUrl}${home ? '/' : opts.path}">
+${links}
 <link rel="icon" href="/favicon.svg" type="image/svg+xml">
 <link rel="preload" href="/fonts/manrope-600.woff2" as="font" type="font/woff2" crossorigin>
 <meta name="color-scheme" content="light dark">
@@ -249,18 +329,19 @@ export function layout(opts: { title: string; description: string; path: string;
 <meta property="og:title" content="${title}">
 <meta property="og:description" content="${opts.description}">
 <meta property="og:type" content="website">
+<meta property="og:locale" content="${t.ogLocale}">
 <style>${CSS}</style>
 </head>
 <body${home ? ' class="home"' : ''}>
-<header class="top"><div class="wrap"><a class="brand" href="/" aria-label="ZestWell">${logoSvg(34)}<span>ZestWell</span></a><nav aria-label="Galvenā navigācija">${nav}</nav></div></header>
+<header class="top"><div class="wrap"><a class="brand" href="${HOME_PATH[lang]}" aria-label="ZestWell">${logoSvg(34)}<span>ZestWell</span></a><nav aria-label="${t.mainNav}">${nav}${langLink(other.toUpperCase())}</nav></div></header>
 <main>
 ${home ? opts.body : `<div class="prose">${opts.body}</div>`}
 </main>
 <footer><div class="wrap">
-<div><a class="brand" href="/">${logoSvg(34)}<span>ZestWell</span></a>
-<nav aria-label="Juridiskā informācija"><a href="/privatums">Privātuma politika</a><a href="/noteikumi">Lietošanas noteikumi</a><a href="/dzest-kontu">Konta dzēšana</a><a href="/atbalsts">Atbalsts</a></nav></div>
-<div><p>ZestWell ir ikdienas ieradumu pavadonis, nevis medicīniska ierīce. Tas nesniedz diagnozes vai ārstēšanas ieteikumus. Ja tev ir veselības stāvoklis, mērķus un uzturu pārrunā ar ārstu.</p>
-<p>© 2026 ${ownerLine()}. <a href="mailto:${OWNER.email}">${OWNER.email}</a></p></div>
+<div><a class="brand" href="${HOME_PATH[lang]}">${logoSvg(34)}<span>ZestWell</span></a>
+<nav aria-label="${t.legalNav}">${t.footerNav.map((n) => `<a href="${n.href}">${n.label}</a>`).join('')}${langLink(LANG_NAME[other])}</nav></div>
+<div><p>${t.disclaimer}</p>
+<p>© 2026 ${ownerLine(lang)}. <a href="mailto:${OWNER.email}">${OWNER.email}</a></p></div>
 </div></footer>
 </body>
 </html>`;

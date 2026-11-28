@@ -19,6 +19,8 @@ import { meRoutes } from './routes/me';
 import { publicRoutes } from './routes/public';
 import { pushRoutes } from './routes/push';
 import { verifyAccessToken } from './services/auth';
+import { clearGeneratedCopy } from './services/copy';
+import { syncLang } from './services/lang';
 import { renderNotFound, siteHosts, siteRoutes } from './site/routes';
 
 declare module 'fastify' {
@@ -142,6 +144,8 @@ export async function buildApp(deps: AppDeps): Promise<FastifyInstance> {
           if (!header?.startsWith('Bearer ')) throw unauthorized();
           req.userId = await verifyAccessToken(config, header.slice(7).trim());
           await touchActive(deps.db, req.userId);
+          // Texts written in the old language would otherwise stay on screen until tomorrow.
+          if (await syncLang(deps.db, req.userId, req.headers['accept-language'])) await clearGeneratedCopy(deps.db, req.userId, deps.now());
         });
         await secured.register(meRoutes);
         await secured.register(dayRoutes);

@@ -2,6 +2,7 @@ import { router } from 'expo-router';
 import { Pressable, StyleSheet, Text, View } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
 
+import { tr } from '@/lib/i18n';
 import { colors, hit, space, type, themed } from '@/theme';
 
 import { Icon } from './Icon';
@@ -14,7 +15,7 @@ export function Placeholder({ title, note, back }: { title: string; note: string
         <Pressable
           onPress={() => router.back()}
           accessibilityRole="button"
-          accessibilityLabel="Atpakaļ"
+          accessibilityLabel={tr('Back', 'Atpakaļ')}
           style={styles.back}>
           <View style={{ transform: [{ scaleX: -1 }] }}>
             <Icon name="chevron" color={colors.ink} />

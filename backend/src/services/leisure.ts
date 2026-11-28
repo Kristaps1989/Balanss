@@ -53,9 +53,10 @@ export async function suggestLeisure(deps: AppDeps, user: UserRow, req: LeisureR
   const where = req.kind === 'movie' ? (req.where ?? 'any') : null;
   const when = req.kind === 'event' ? (req.when ?? 'today') : req.kind === 'movie' && where === 'cinema' ? 'today' : null;
   const win = leisureWindow(user.timezone, now, when ?? 'today');
-  const q: LeisureQuery = { kind: req.kind, genre: req.genre, where, when, city, now, ...win };
+  const q: LeisureQuery = { kind: req.kind, genre: req.genre, where, when, city, now, ...win, lang: user.lang };
 
-  const key = [city, req.kind, req.genre, where ?? '-', when ?? '-', win.localDate].join('|');
+  // Descriptions are written in one language, so each language has its own cache row.
+  const key = [city, req.kind, req.genre, where ?? '-', when ?? '-', win.localDate, user.lang].join('|');
   const [cached] = await deps.db.select().from(leisureCache).where(eq(leisureCache.key, key));
   if (cached && now.getTime() - cached.fetchedAt.getTime() < CACHE_MS) {
     // Re-check times against now: a screening found an hour ago may be about to start.

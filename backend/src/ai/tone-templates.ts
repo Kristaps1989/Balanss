@@ -1,25 +1,33 @@
 import { hmToMin, minToHm } from '../../../shared/dates';
+import { pick, pluralFor } from '../../../shared/i18n';
 import { KCAL_FLOOR } from '../../../shared/safety';
-import { fmtDec, fmtDuration, fmtInt, fmtLitres } from '../lib/format';
+import { copyFormat } from './copy-format';
 import { foodIdeas } from './food-ideas';
-import { findingQuestion, pickQuestionFinding } from './question-templates';
+import { findingQuestion, neutralOption, pickQuestionFinding } from './question-templates';
 import type { PushCopy, PushKind, ToneInput, TrendsInput, TipAngle, TipResult, WeeklyQuestionResult } from './tone-types';
 
 /**
- * Deterministic tone copy in Latvian, built from the day's numbers. Used by the
- * fake AI provider, when AI personalisation is off, and as the fallback whenever
- * a Claude call fails or its output breaks a rule. The wording follows
- * prototype/Tone-Compare, Notif-* and Home.
+ * Deterministic tone copy in the user's language (`input.lang`: English or
+ * Latvian), built from the day's numbers. Used by the fake AI provider, when AI
+ * personalisation is off, and as the fallback whenever a Claude call fails or
+ * its output breaks a rule. The Latvian wording follows prototype/Tone-Compare,
+ * Notif-* and Home; the English says the same in the same three styles
+ * (plan & numbers / novelty / gentle, no pressure).
  *
  * Every template passes the same safety gate as Claude output
- * (test/templates.test.ts renders a matrix of inputs through all of them).
- * Food words follow the user's preferences (food-ideas.ts). Care mode: no target
- * framed as a limit, no push to move more; regular meals, rest and gentle
- * movement only.
+ * (test/ethics.test.ts renders a matrix of inputs through all of them, in both
+ * languages). Food words follow the user's preferences (food-ideas.ts). Care
+ * mode: no target framed as a limit, no push to move more; regular meals, rest
+ * and gentle movement only.
  */
 
-/** "1,2 no 2,3 l" (prototype wording). */
-const litresOf = (p: { value: number; target: number }) => `${fmtDec(p.value / 1000)} no ${fmtLitres(p.target)}`;
+type InLang = Pick<ToneInput, 'lang'>;
+
+/** "1,2 no 2,3 l" (prototype wording) / "1.2 of 2.3 l". */
+function litresOf(p: { value: number; target: number }, input: InLang): string {
+  const F = copyFormat(input.lang);
+  return pick(input.lang, `${F.dec(p.value / 1000)} of ${F.litres(p.target)}`, `${F.dec(p.value / 1000)} no ${F.litres(p.target)}`);
+}
 
 const ratio = (p: { value: number; target: number }) => (p.target > 0 ? p.value / p.target : 1);
 
@@ -62,12 +70,18 @@ function sleepShort(input: ToneInput): boolean {
   return !!input.sleep && input.sleep.totalMin < input.sleep.targetMin - 20;
 }
 
-function readyWord(input: Pick<ToneInput, 'sex'>): string {
+/** Latvian agrees with the user's sex; English has one form. */
+function readyWord(input: Pick<ToneInput, 'sex' | 'lang'>): string {
+  if (input.lang === 'en') return 'when you feel ready';
   return input.sex === 'm' ? 'kad jūties gatavs' : input.sex === 'f' ? 'kad jūties gatava' : 'kad sajūti, ka ir laiks';
 }
 
 type FoodTag = 'dairy' | 'egg' | 'fish' | 'meat' | 'pork' | 'nuts' | 'gluten';
-/** Stems of common products, by what they help with; tags let us respect diet and avoid-lists. */
+/**
+ * Stems of common products, by what they help with; tags let us respect diet and avoid-lists.
+ * The names are the user's own (pantry, logged foods), so both Latvian and English stems are
+ * matched whatever the app language is.
+ */
 const PANTRY_PROTEIN: [RegExp, FoodTag[]][] = [
   [/^ola|olas\b/, ['egg']],
   [/biezpien/, ['dairy']],
@@ -79,6 +93,17 @@ const PANTRY_PROTEIN: [RegExp, FoodTag[]][] = [
   [/cūk|šķiņķ|bekon/, ['meat', 'pork']],
   [/zivs|zivis|las[is]|tunzi|siļķ|menc/, ['fish']],
   [/riekst/, ['nuts']],
+  // English
+  [/\beggs?\b|omelette?/, ['egg']],
+  [/cottage cheese|quark|\bcurd/, ['dairy']],
+  [/yog(h)?urt/, ['dairy']],
+  [/kefir/, ['dairy']],
+  [/cheese/, ['dairy']],
+  [/\bbeans?\b|lentil|\bpeas?\b|chickpea|hummus/, []],
+  [/chicken|turkey|beef|\bmeat/, ['meat']],
+  [/pork|\bham\b|bacon/, ['meat', 'pork']],
+  [/\bfish\b|salmon|tuna|herring|\bcod\b|trout|mackerel/, ['fish']],
+  [/\bnuts?\b|almond|walnut|hazelnut|peanut/, ['nuts']],
 ];
 const PANTRY_FIBRE: [RegExp, FoodTag[]][] = [
   [/auzu|pārsl/, ['gluten']],
@@ -87,6 +112,13 @@ const PANTRY_FIBRE: [RegExp, FoodTag[]][] = [
   [/ābol|bumbier|ogas|ogu|banān|plūm/, []],
   [/burkān|kāpost|brokol|biete|dārzeņ|ķirb/, []],
   [/pupiņ|lēc|zirņ/, []],
+  // English
+  [/\boats?\b|oatmeal|porridge|muesli/, ['gluten']],
+  [/rye bread|whole ?grain|whole ?meal|whole ?wheat/, ['gluten']],
+  [/buckwheat|brown rice|quinoa/, []],
+  [/apple|\bpears?\b|berr(y|ies)|banana|plum/, []],
+  [/carrot|cabbage|broccoli|beetroot|vegetable|pumpkin/, []],
+  [/\bbeans?\b|lentil|\bpeas?\b|chickpea/, []],
 ];
 
 function allowedTag(tag: FoodTag, p: ToneInput['preferences']): boolean {
@@ -121,70 +153,99 @@ export const likedPicks = (input: ToneInput, angle: TipAngle): string[] => picks
 
 /** A concrete food to name in a reminder: from the pantry first, then liked foods, then a safe default. */
 export function namedFood(input: ToneInput): string {
+  const or = pick(input.lang, ' or ', ' vai ');
   const p = pantryPicks(input, 'protein');
-  if (p.length) return p.join(' vai ');
+  if (p.length) return p.join(or);
   const l = likedPicks(input, 'protein');
-  if (l.length) return l.join(' vai ');
-  return foodIdeas(input.preferences ?? DEFAULT_PREFS).proteinEvening;
+  if (l.length) return l.join(or);
+  return foodIdeas(input.preferences ?? DEFAULT_PREFS, input.lang).proteinEvening;
 }
 
-const both = (picks: string[]) => (picks.length === 2 ? `${picks[0]} un ${picks[1]}` : picks[0]);
+const both = (picks: string[], input: InLang) => (picks.length === 2 ? `${picks[0]} ${pick(input.lang, 'and', 'un')} ${picks[1]}` : picks[0]!);
+
+const capital = (s: string) => `${s.charAt(0).toUpperCase()}${s.slice(1)}`;
 
 /** Food tip built only from what is at home. */
 function pantryTip(input: ToneInput, angle: 'protein' | 'fibre', picks: string[], t: (body: string, h: string | null) => TipResult): TipResult {
   const n = input.nutrition;
-  const what = angle === 'protein' ? 'olbaltumvielām' : 'šķiedrvielām';
+  const L = (en: string, lv: string) => pick(input.lang, en, lv);
+  const F = copyFormat(input.lang);
+  const what = angle === 'protein' ? L('protein', 'olbaltumvielām') : L('fibre', 'šķiedrvielām');
   const gap = angle === 'protein' ? Math.max(0, Math.round(n.proteinG.target - n.proteinG.value)) : null;
+  const two = both(picks, input);
   switch (input.tone) {
     case 'plan':
       return t(
         angle === 'protein'
-          ? `No tā, kas ir mājās: ${both(picks)} vakariņās — olbaltumvielas ${fmtInt(n.proteinG.value)} g jau ir, vēl ${gap} g.`
-          : `No tā, kas ir mājās: ${both(picks)} — šķiedrvielas ${fmtDec(n.fibreG.value)} no ${n.fibreG.target} g.`,
-        picks[0],
+          ? L(
+              `From what's at home: ${two} for dinner — protein ${F.int(n.proteinG.value)} g so far, ${gap} g to go.`,
+              `No tā, kas ir mājās: ${two} vakariņās — olbaltumvielas ${F.int(n.proteinG.value)} g jau ir, vēl ${gap} g.`,
+            )
+          : L(`From what's at home: ${two} — fibre ${F.dec(n.fibreG.value)} of ${n.fibreG.target} g.`, `No tā, kas ir mājās: ${two} — šķiedrvielas ${F.dec(n.fibreG.value)} no ${n.fibreG.target} g.`),
+        picks[0]!,
       );
     case 'novelty':
       return t(
         picks.length === 2
-          ? `Ideja no tā, kas jau ir mājās: ${picks[0]} kopā ar ${picks[1]} — jauna kombinācija ${what}, bez iepirkšanās.`
-          : `Ideja no tā, kas jau ir mājās: ${picks[0]} citā veidā nekā parasti — ${what}, bez iepirkšanās.`,
-        picks[0],
+          ? L(
+              `An idea from what's already at home: ${picks[0]} together with ${picks[1]} — a new combination for ${what}, no shopping needed.`,
+              `Ideja no tā, kas jau ir mājās: ${picks[0]} kopā ar ${picks[1]} — jauna kombinācija ${what}, bez iepirkšanās.`,
+            )
+          : L(
+              `An idea from what's already at home: ${picks[0]}, made a different way than usual — for ${what}, no shopping needed.`,
+              `Ideja no tā, kas jau ir mājās: ${picks[0]} citā veidā nekā parasti — ${what}, bez iepirkšanās.`,
+            ),
+        picks[0]!,
       );
     case 'gentle':
-      return t(`Ja sanāk, no tā, kas jau ir mājās, ${what} der ${both(picks)}. Bez spiediena.`, picks[0]);
+      return t(L(`If it works out, ${two} from what's already at home would be good for ${what}. No pressure.`, `Ja sanāk, no tā, kas jau ir mājās, ${what} der ${two}. Bez spiediena.`), picks[0]!);
     default:
-      return t(`No mājās esošā ${what} der ${both(picks)}.`, picks[0]);
+      return t(L(`From what's at home, ${two} would work for ${what}.`, `No mājās esošā ${what} der ${two}.`), picks[0]!);
   }
 }
 
 /** Food tip built from what the user already eats often (no pantry known). */
 function likedTip(input: ToneInput, angle: 'protein' | 'fibre', liked: string[], t: (body: string, h: string | null) => TipResult): TipResult {
   const n = input.nutrition;
+  const L = (en: string, lv: string) => pick(input.lang, en, lv);
+  const F = copyFormat(input.lang);
   const picks = liked.map((p) => p[0]!.toLowerCase() + p.slice(1)); // the user's names, mid-sentence
+  const two = both(picks, input);
   const gap = Math.max(0, Math.round(n.proteinG.target - n.proteinG.value));
-  const what = angle === 'protein' ? `olbaltumvielas ${fmtInt(n.proteinG.value)} g jau ir, vēl ${gap} g` : `šķiedrvielas ${fmtDec(n.fibreG.value)} no ${n.fibreG.target} g`;
-  const soft = input.modifiers.softer && sleepShort(input) ? ' Miegs bija nedaudz īsāks — tāpēc šodien bez spiediena.' : '';
+  const what =
+    angle === 'protein'
+      ? L(`protein ${F.int(n.proteinG.value)} g so far, ${gap} g to go`, `olbaltumvielas ${F.int(n.proteinG.value)} g jau ir, vēl ${gap} g`)
+      : L(`fibre ${F.dec(n.fibreG.value)} of ${n.fibreG.target} g`, `šķiedrvielas ${F.dec(n.fibreG.value)} no ${n.fibreG.target} g`);
+  const soft = input.modifiers.softer && sleepShort(input) ? L(' Sleep was a little shorter — so no pressure today.', ' Miegs bija nedaudz īsāks — tāpēc šodien bez spiediena.') : '';
   switch (input.tone) {
     case 'plan':
-      return t(`${what[0].toUpperCase()}${what.slice(1)}. Plāns no tā, ko ēd bieži: ${both(picks)} vakariņās.${soft}`, picks[0]);
+      return t(L(`${capital(what)}. Plan from what you often eat: ${two} for dinner.${soft}`, `${capital(what)}. Plāns no tā, ko ēd bieži: ${two} vakariņās.${soft}`), picks[0]!);
     case 'novelty':
-      return t(`Tu bieži ēd ${picks[0]} — šodien pamēģini to citā veidā nekā parasti. ${what[0].toUpperCase()}${what.slice(1)}.`, picks[0]);
+      return t(
+        L(`You often eat ${picks[0]} — today try it a different way than usual. ${capital(what)}.`, `Tu bieži ēd ${picks[0]} — šodien pamēģini to citā veidā nekā parasti. ${capital(what)}.`),
+        picks[0]!,
+      );
     case 'gentle':
-      return t(`Ja sanāk, vakariņās der ${both(picks)} — tas tev jau garšo. Bez spiediena.`, picks[0]);
+      return t(L(`If it works out, ${two} would be good for dinner — you already like it. No pressure.`, `Ja sanāk, vakariņās der ${two} — tas tev jau garšo. Bez spiediena.`), picks[0]!);
     default:
-      return t(`${what[0].toUpperCase()}${what.slice(1)}. Der ${both(picks)} — tu to ēd bieži.`, picks[0]);
+      return t(L(`${capital(what)}. A good fit: ${two} — you eat it often.`, `${capital(what)}. Der ${two} — tu to ēd bieži.`), picks[0]!);
   }
 }
 
 export function templateTip(input: ToneInput, angle: TipAngle): TipResult {
   const n = input.nutrition;
+  const L = (en: string, lv: string) => pick(input.lang, en, lv);
+  const F = copyFormat(input.lang);
   const proteinGap = Math.max(0, Math.round(n.proteinG.target - n.proteinG.value));
   const waterGap = Math.max(0, n.waterMl.target - n.waterMl.value);
   const stepsGap = Math.max(0, Math.round(input.steps.target - input.steps.value));
   const window = input.sleep?.window;
   const start = window?.start ?? '23:00';
-  const soft = input.modifiers.softer && sleepShort(input) ? ' Miegs bija nedaudz īsāks — tāpēc šodien bez spiediena.' : '';
-  const food = foodIdeas(input.preferences ?? DEFAULT_PREFS);
+  const soft = input.modifiers.softer && sleepShort(input) ? L(' Sleep was a little shorter — so no pressure today.', ' Miegs bija nedaudz īsāks — tāpēc šodien bez spiediena.') : '';
+  const food = foodIdeas(input.preferences ?? DEFAULT_PREFS, input.lang);
+  const water = litresOf(n.waterMl, input);
+  const sleepTotal = input.sleep ? F.duration(input.sleep.totalMin) : '';
+  const sleepTarget = input.sleep ? F.duration(input.sleep.targetMin) : '';
 
   const t = (body: string, highlight: string | null): TipResult => ({
     body,
@@ -197,11 +258,34 @@ export function templateTip(input: ToneInput, angle: TipAngle): TipResult {
   if (input.care) {
     if (angle === 'meals') {
       return input.tone === 'plan'
-        ? t('Plāns šodienai: ēdienreizes ik 3–4 stundas, katrā kaut kas sātīgs — piemēram, zupa, putra vai kartupeļi ar dārzeņiem.', 'ik 3–4 stundas')
-        : t('Šodien svarīgākais ir regulāras maltītes. Ja sanāk, nākamā — pēc 3–4 stundām, ar kaut ko sātīgu un siltu.', 'regulāras maltītes');
+        ? t(
+            L(
+              'Plan for today: meals every 3–4 hours, each with something filling — for example soup, porridge or potatoes with vegetables.',
+              'Plāns šodienai: ēdienreizes ik 3–4 stundas, katrā kaut kas sātīgs — piemēram, zupa, putra vai kartupeļi ar dārzeņiem.',
+            ),
+            L('every 3–4 hours', 'ik 3–4 stundas'),
+          )
+        : t(
+            L(
+              'Regular meals matter most today. If it works out, the next one in 3–4 hours, with something filling and warm.',
+              'Šodien svarīgākais ir regulāras maltītes. Ja sanāk, nākamā — pēc 3–4 stundām, ar kaut ko sātīgu un siltu.',
+            ),
+            L('Regular meals', 'regulāras maltītes'),
+          );
     }
-    if (angle === 'steps') return t('Ja gribas, īsa, mierīga pastaiga svaigā gaisā. Nekas nav jāsasniedz — atpūta arī ir svarīga.', 'mierīga pastaiga');
-    if (angle === 'overall') return t('Šodien svarīgākais ir regulāras maltītes un atpūta. Nekas nav jāsasniedz.', 'regulāras maltītes un atpūta');
+    if (angle === 'steps')
+      return t(
+        L(
+          'If you feel like it, a short, easy walk in the fresh air. There is nothing to reach — rest matters as well.',
+          'Ja gribas, īsa, mierīga pastaiga svaigā gaisā. Nekas nav jāsasniedz — atpūta arī ir svarīga.',
+        ),
+        L('easy walk', 'mierīga pastaiga'),
+      );
+    if (angle === 'overall')
+      return t(
+        L('Regular meals and rest matter most today. There is nothing to reach.', 'Šodien svarīgākais ir regulāras maltītes un atpūta. Nekas nav jāsasniedz.'),
+        L('Regular meals and rest', 'regulāras maltītes un atpūta'),
+      );
   }
 
   const picks = pantryPicks(input, angle);
@@ -215,68 +299,178 @@ export function templateTip(input: ToneInput, angle: TipAngle): TipResult {
         case 'protein':
           return soft
             ? t(
-                `Olbaltumvielas: ${fmtInt(n.proteinG.value)} g jau ir, vēl ${proteinGap} g. Viens viegls solis: ${food.proteinEvening} vakariņās (+${food.proteinEveningGrams} g).${soft}`,
+                L(
+                  `Protein: ${F.int(n.proteinG.value)} g so far, ${proteinGap} g to go. One easy step: ${food.proteinEvening} with dinner (+${food.proteinEveningGrams} g).${soft}`,
+                  `Olbaltumvielas: ${F.int(n.proteinG.value)} g jau ir, vēl ${proteinGap} g. Viens viegls solis: ${food.proteinEvening} vakariņās (+${food.proteinEveningGrams} g).${soft}`,
+                ),
                 `${proteinGap} g`,
               )
             : t(
-                `Olbaltumvielas: ${fmtInt(n.proteinG.value)} g jau ir, vēl ${proteinGap} g. Plāns: ${food.proteinEvening} vakariņās (+${food.proteinEveningGrams} g) un ${food.proteinSnack} uzkodām (+6 g).`,
+                L(
+                  `Protein: ${F.int(n.proteinG.value)} g so far, ${proteinGap} g to go. Plan: ${food.proteinEvening} with dinner (+${food.proteinEveningGrams} g) and ${food.proteinSnack} as a snack (+6 g).`,
+                  `Olbaltumvielas: ${F.int(n.proteinG.value)} g jau ir, vēl ${proteinGap} g. Plāns: ${food.proteinEvening} vakariņās (+${food.proteinEveningGrams} g) un ${food.proteinSnack} uzkodām (+6 g).`,
+                ),
                 `${proteinGap} g`,
               );
         case 'water':
-          return t(`Ūdens: ${litresOf(n.waterMl)}. Plāns: glāze tagad un pa glāzei pēc katras maltītes — tā atlikušie ${fmtLitres(waterGap)} sanāks līdz vakaram.`, fmtLitres(waterGap));
+          return t(
+            L(
+              `Water: ${water}. Plan: a glass now and one after each meal — that way the remaining ${F.litres(waterGap)} will be in by the evening.`,
+              `Ūdens: ${water}. Plāns: glāze tagad un pa glāzei pēc katras maltītes — tā atlikušie ${F.litres(waterGap)} sanāks līdz vakaram.`,
+            ),
+            F.litres(waterGap),
+          );
         case 'steps':
-          return t(`Soļi: ${fmtInt(input.steps.value)} jau ir, līdz ${fmtInt(input.steps.target)} vēl ${fmtInt(stepsGap)}. Plāns: 20 minūšu pastaiga pēc pusdienām — tas ir ap 2 000 soļu.${soft}`, `${fmtInt(stepsGap)}`);
+          return t(
+            L(
+              `Steps: ${F.int(input.steps.value)} so far, ${F.int(stepsGap)} to go to ${F.int(input.steps.target)}. Plan: a 20-minute walk after lunch — that's about ${F.int(2000)} steps.${soft}`,
+              `Soļi: ${F.int(input.steps.value)} jau ir, līdz ${F.int(input.steps.target)} vēl ${F.int(stepsGap)}. Plāns: 20 minūšu pastaiga pēc pusdienām — tas ir ap 2 000 soļu.${soft}`,
+            ),
+            `${F.int(stepsGap)}`,
+          );
         case 'fibre':
-          return t(`Šķiedrvielas: ${fmtDec(n.fibreG.value)} no ${n.fibreG.target} g. Plāns: ābols uzkodām (+4 g) un ${food.fibreStep}.`, `${fmtDec(n.fibreG.value)} no ${n.fibreG.target} g`);
+          return t(
+            L(
+              `Fibre: ${F.dec(n.fibreG.value)} of ${n.fibreG.target} g. Plan: an apple as a snack (+4 g) and ${food.fibreStep}.`,
+              `Šķiedrvielas: ${F.dec(n.fibreG.value)} no ${n.fibreG.target} g. Plāns: ābols uzkodām (+4 g) un ${food.fibreStep}.`,
+            ),
+            L(`${F.dec(n.fibreG.value)} of ${n.fibreG.target} g`, `${F.dec(n.fibreG.value)} no ${n.fibreG.target} g`),
+          );
         case 'sleep':
-          return t(`Miegs: ${fmtDuration(input.sleep!.totalMin)} no ${fmtDuration(input.sleep!.targetMin)}. Plāns šovakar: ${minToHm(hmToMin(start) - 30)} ierīces malā, ${start} gultā.`, start);
+          return t(
+            L(
+              `Sleep: ${sleepTotal} of ${sleepTarget}. Plan for tonight: devices away at ${minToHm(hmToMin(start) - 30)}, in bed at ${start}.`,
+              `Miegs: ${sleepTotal} no ${sleepTarget}. Plāns šovakar: ${minToHm(hmToMin(start) - 30)} ierīces malā, ${start} gultā.`,
+            ),
+            start,
+          );
         default:
-          return t(`Šodienas mērķi ir izpildīti. Plāns rītdienai: tāds pats ritms un gulētiešana ap ${start}.`, start);
+          return t(
+            L(
+              `Today's targets are met. Plan for tomorrow: the same rhythm and bedtime around ${start}.`,
+              `Šodienas mērķi ir izpildīti. Plāns rītdienai: tāds pats ritms un gulētiešana ap ${start}.`,
+            ),
+            start,
+          );
       }
     case 'novelty':
       switch (angle) {
         case 'protein':
-          return t(`Ideja šodienai, ja tas ir mājās: ${food.proteinNovelty}. Ja nav — der arī ${food.proteinList}.`, food.proteinNovelty);
+          return t(
+            L(
+              `An idea for today, if you have it at home: ${food.proteinNovelty}. If not — ${food.proteinList} would work as well.`,
+              `Ideja šodienai, ja tas ir mājās: ${food.proteinNovelty}. Ja nav — der arī ${food.proteinList}.`,
+            ),
+            food.proteinNovelty,
+          );
         case 'water':
-          return t('Pamēģini ūdeni ar gurķi un piparmētru — tā pati glāze, cita garša.', 'gurķi un piparmētru');
+          return t(
+            L('Try water with cucumber and mint — the same glass, a different taste.', 'Pamēģini ūdeni ar gurķi un piparmētru — tā pati glāze, cita garša.'),
+            L('cucumber and mint', 'gurķi un piparmētru'),
+          );
         case 'steps':
-          return t(`Ideja: šodien izpēti jaunu maršrutu pa apkārtni — vēl ${fmtInt(stepsGap)} soļu, un varbūt atradīsi jaunu iecienītu vietu.`, 'jaunu maršrutu');
+          return t(
+            L(
+              `An idea: explore a new route around your area today — ${F.int(stepsGap)} more steps, and you might find a new favourite spot.`,
+              `Ideja: šodien izpēti jaunu maršrutu pa apkārtni — vēl ${F.int(stepsGap)} soļu, un varbūt atradīsi jaunu iecienītu vietu.`,
+            ),
+            L('a new route', 'jaunu maršrutu'),
+          );
         case 'fibre':
-          return t(`Ideja šodienai, ja tas ir mājās: ${food.fibreNovelty}. Ja nav — der arī ${food.fibreList}.`, food.fibreNovelty);
+          return t(
+            L(
+              `An idea for today, if you have it at home: ${food.fibreNovelty}. If not — ${food.fibreList} would work as well.`,
+              `Ideja šodienai, ja tas ir mājās: ${food.fibreNovelty}. Ja nav — der arī ${food.fibreList}.`,
+            ),
+            food.fibreNovelty,
+          );
         case 'sleep':
-          return t(`Šovakar kaut kas jauns: liepziedu tēja un 10 minūtes papīra grāmatas telefona vietā. Miega logs sākas ${start}.`, 'liepziedu tēja');
+          return t(
+            L(
+              `Something new tonight: linden tea and 10 minutes with a paper book instead of your phone. Your sleep window starts at ${start}.`,
+              `Šovakar kaut kas jauns: liepziedu tēja un 10 minūtes papīra grāmatas telefona vietā. Miega logs sākas ${start}.`,
+            ),
+            L('linden tea', 'liepziedu tēja'),
+          );
         default:
-          return t('Diena ir labā ritmā. Ideja rītdienai: pamēģini vienu jaunu dārzeni, ko sen neesi ēdis vai ēdusi.', 'vienu jaunu dārzeni');
+          return t(
+            L(
+              "The day is in a good rhythm. An idea for tomorrow: try one new vegetable you haven't had in a while.",
+              'Diena ir labā ritmā. Ideja rītdienai: pamēģini vienu jaunu dārzeni, ko sen neesi ēdis vai ēdusi.',
+            ),
+            L('one new vegetable', 'vienu jaunu dārzeni'),
+          );
       }
     case 'gentle':
       switch (angle) {
         case 'protein':
-          return t(`Ja sanāk, vakariņās pievieno ${food.proteinEveningAcc} — tas jau ir labs solis. Bez spiediena.`, food.proteinEveningAcc);
+          return t(
+            L(
+              `If it works out, add ${food.proteinEveningAcc} to dinner — that's already a good step. No pressure.`,
+              `Ja sanāk, vakariņās pievieno ${food.proteinEveningAcc} — tas jau ir labs solis. Bez spiediena.`,
+            ),
+            food.proteinEveningAcc,
+          );
         case 'water':
-          return t('Ja ērti, iedzer malku ūdens. Nekas nav nokavēts.', 'malku ūdens');
+          return t(L("If it's convenient, have a sip of water. There's still plenty of time.", 'Ja ērti, iedzer malku ūdens. Nekas nav nokavēts.'), L('a sip of water', 'malku ūdens'));
         case 'steps':
-          return t(`${sleepShort(input) ? 'Miegs bija īsāks, tas ir normāli. Šodien — bez spiediena. ' : ''}Ja sanāk, 15 minūšu pastaiga pēcpusdienā.`, '15 minūšu pastaiga');
+          return t(
+            L(
+              `${sleepShort(input) ? "Sleep was shorter, and that's normal. Today — no pressure. " : ''}If it works out, a 15-minute walk in the afternoon.`,
+              `${sleepShort(input) ? 'Miegs bija īsāks, tas ir normāli. Šodien — bez spiediena. ' : ''}Ja sanāk, 15 minūšu pastaiga pēcpusdienā.`,
+            ),
+            L('15-minute walk', '15 minūšu pastaiga'),
+          );
         case 'fibre':
-          return t('Ja gribas uzkodu, ābols vai burkāns būs labs. Ja ne — arī labi.', 'ābols vai burkāns');
+          return t(
+            L("If you fancy a snack, an apple or a carrot would be nice. If not — that's fine too.", 'Ja gribas uzkodu, ābols vai burkāns būs labs. Ja ne — arī labi.'),
+            L('an apple or a carrot', 'ābols vai burkāns'),
+          );
         case 'sleep':
-          return t(`Miegs bija īsāks, tas ir normāli. Šodien — bez spiediena. Miega logs ir ap ${start}, ${readyWord(input)}.`, 'bez spiediena');
+          return t(
+            L(
+              `Sleep was shorter, and that's normal. Today — no pressure. Your sleep window is around ${start}, ${readyWord(input)}.`,
+              `Miegs bija īsāks, tas ir normāli. Šodien — bez spiediena. Miega logs ir ap ${start}, ${readyWord(input)}.`,
+            ),
+            L('no pressure', 'bez spiediena'),
+          );
         default:
-          return t('Diena rit savā ritmā. Nekas nav jāmaina — vari vienkārši turpināt.', 'savā ritmā');
+          return t(
+            L('The day is going at its own pace. Nothing needs to change — you can simply carry on.', 'Diena rit savā ritmā. Nekas nav jāmaina — vari vienkārši turpināt.'),
+            L('its own pace', 'savā ritmā'),
+          );
       }
     default:
       switch (angle) {
         case 'protein':
-          return t(`Olbaltumvielas: ${fmtDec(n.proteinG.value)} no ${n.proteinG.target} g. Vakariņās der ${food.proteinList}.`, `${fmtDec(n.proteinG.value)} no ${n.proteinG.target} g`);
+          return t(
+            L(
+              `Protein: ${F.dec(n.proteinG.value)} of ${n.proteinG.target} g. For dinner, ${food.proteinList} would work.`,
+              `Olbaltumvielas: ${F.dec(n.proteinG.value)} no ${n.proteinG.target} g. Vakariņās der ${food.proteinList}.`,
+            ),
+            L(`${F.dec(n.proteinG.value)} of ${n.proteinG.target} g`, `${F.dec(n.proteinG.value)} no ${n.proteinG.target} g`),
+          );
         case 'water':
-          return t(`Ūdens: ${litresOf(n.waterMl)}. Glāze tagad palīdzēs.`, litresOf(n.waterMl));
+          return t(L(`Water: ${water}. A glass now will help.`, `Ūdens: ${water}. Glāze tagad palīdzēs.`), water);
         case 'steps':
-          return t(`Soļi: ${fmtInt(input.steps.value)} no ${fmtInt(input.steps.target)}. Īsa pastaiga pēc pusdienām aizpildīs starpību.`, `${fmtInt(input.steps.value)} no ${fmtInt(input.steps.target)}`);
+          return t(
+            L(
+              `Steps: ${F.int(input.steps.value)} of ${F.int(input.steps.target)}. A short walk after lunch will cover the difference.`,
+              `Soļi: ${F.int(input.steps.value)} no ${F.int(input.steps.target)}. Īsa pastaiga pēc pusdienām aizpildīs starpību.`,
+            ),
+            L(`${F.int(input.steps.value)} of ${F.int(input.steps.target)}`, `${F.int(input.steps.value)} no ${F.int(input.steps.target)}`),
+          );
         case 'fibre':
-          return t(`Šķiedrvielas: ${fmtDec(n.fibreG.value)} no ${n.fibreG.target} g. Der ${food.fibreList}.`, `${fmtDec(n.fibreG.value)} no ${n.fibreG.target} g`);
-        case 'sleep':
-          return t(`Miegs: ${fmtDuration(input.sleep!.totalMin)}. Šovakar miega logs ${start}–${window?.end ?? minToHm(hmToMin(start) + 30)}.`, `${start}`);
+          return t(
+            L(`Fibre: ${F.dec(n.fibreG.value)} of ${n.fibreG.target} g. Good options: ${food.fibreList}.`, `Šķiedrvielas: ${F.dec(n.fibreG.value)} no ${n.fibreG.target} g. Der ${food.fibreList}.`),
+            L(`${F.dec(n.fibreG.value)} of ${n.fibreG.target} g`, `${F.dec(n.fibreG.value)} no ${n.fibreG.target} g`),
+          );
+        case 'sleep': {
+          const end = window?.end ?? minToHm(hmToMin(start) + 30);
+          return t(L(`Sleep: ${sleepTotal}. Tonight's sleep window is ${start}–${end}.`, `Miegs: ${sleepTotal}. Šovakar miega logs ${start}–${end}.`), `${start}`);
+        }
         default:
-          return t('Šodienas mērķi ir izpildīti.', null);
+          return t(L("Today's targets are met.", 'Šodienas mērķi ir izpildīti.'), null);
       }
   }
 }
@@ -311,151 +505,272 @@ export function fakeWeeklyQuestion(input: ToneInput): WeeklyQuestionResult {
 
 /** Generic questions for users without enough data for any finding. */
 function genericWeeklyQuestion(input: ToneInput): Pick<WeeklyQuestionResult, 'question' | 'options'> {
+  const { lang } = input;
+  const L = (en: string, lv: string) => pick(lang, en, lv);
+  const F = copyFormat(lang);
+  const opt = (label: [string, string], reply: [string, string]) => ({ label: L(...label), reply: L(...reply) });
+  const neutral = (en: string, lv: string) => ({ label: neutralOption(lang), reply: L(en, lv) });
   const w = input.week;
   const nights = w?.nightsInWindow;
   const steps = w?.avgSteps;
   if (input.care) {
     return {
-      question: 'Kas tev šonedēļ palīdzēja justies labi?',
+      question: L('What helped you feel good this week?', 'Kas tev šonedēļ palīdzēja justies labi?'),
       options: [
-        { label: 'Regulāras maltītes', reply: 'Prieks dzirdēt. Regulāras maltītes ir laba atbalsta sistēma — turpinām tādā pašā mierīgā ritmā.' },
-        { label: 'Atpūta', reply: 'Atpūta ir svarīga. Ja gribi, nākamnedēļ paturēsim vakara atgādinājumu par miega logu.' },
-        { label: 'Laiks ar citiem', reply: 'Tas ir vērtīgi. Kopīgas maltītes vai pastaiga ar kādu tuvu cilvēku arī ir rūpes par sevi.' },
-        { label: 'Grūti pateikt', reply: 'Tas ir pilnīgi normāli. Esmu šeit, kad būs vēlme.' },
+        opt(
+          ['Regular meals', 'Regulāras maltītes'],
+          ["Good to hear. Regular meals are a solid support — let's keep the same calm rhythm.", 'Prieks dzirdēt. Regulāras maltītes ir laba atbalsta sistēma — turpinām tādā pašā mierīgā ritmā.'],
+        ),
+        opt(
+          ['Rest', 'Atpūta'],
+          ["Rest matters. If you like, we'll keep the evening reminder about your sleep window next week.", 'Atpūta ir svarīga. Ja gribi, nākamnedēļ paturēsim vakara atgādinājumu par miega logu.'],
+        ),
+        opt(
+          ['Time with others', 'Laiks ar citiem'],
+          [
+            "That's valuable. Sharing a meal or going for a walk with someone close is also a way of looking after yourself.",
+            'Tas ir vērtīgi. Kopīgas maltītes vai pastaiga ar kādu tuvu cilvēku arī ir rūpes par sevi.',
+          ],
+        ),
+        neutral("That's completely normal. I'm here whenever you feel like it.", 'Tas ir pilnīgi normāli. Esmu šeit, kad būs vēlme.'),
       ],
     };
   }
   switch (input.tone) {
     case 'plan':
       return {
-        question: 'Kas šonedēļ tev palīdzēja visvairāk?',
+        question: L('What helped you most this week?', 'Kas šonedēļ tev palīdzēja visvairāk?'),
         options: [
-          { label: 'Plānotas maltītes', reply: 'Labi, turpinām to. Nākamnedēļ ieplānosim arī 2 vakariņas ar olbaltumvielām — tikai ja gribi.' },
+          opt(
+            ['Planned meals', 'Plānotas maltītes'],
+            [
+              "Good, let's keep that going. Next week we'll also plan 2 dinners with protein — only if you want to.",
+              'Labi, turpinām to. Nākamnedēļ ieplānosim arī 2 vakariņas ar olbaltumvielām — tikai ja gribi.',
+            ],
+          ),
           {
-            label: 'Agrāka gulētiešana',
+            label: L('Earlier bedtime', 'Agrāka gulētiešana'),
             reply:
               nights != null
-                ? `Šonedēļ ${nights} ${nights === 1 ? 'nakti' : 'naktis'} biji miega logā. Paturēsim vakara brīdinājumu, lai nākamnedēļ būtu vairāk.`
-                : 'Paturēsim vakara brīdinājumu, lai nākamnedēļ miega logā būtu vairāk nakšu.',
+                ? L(
+                    `This week you were in your sleep window on ${nights} ${pluralFor('en', nights, 'night', 'nights')}. We'll keep the evening reminder so there are more next week.`,
+                    `Šonedēļ ${nights} ${nights === 1 ? 'nakti' : 'naktis'} biji miega logā. Paturēsim vakara brīdinājumu, lai nākamnedēļ būtu vairāk.`,
+                  )
+                : L(
+                    "We'll keep the evening reminder so more nights land in your sleep window next week.",
+                    'Paturēsim vakara brīdinājumu, lai nākamnedēļ miega logā būtu vairāk nakšu.',
+                  ),
           },
           {
-            label: 'Pastaigas',
-            reply: steps != null ? `Vidēji ${fmtInt(steps)} soļu dienā. Pastaigas paliks tavā nedēļas plānā.` : 'Pastaigas paliks tavā nedēļas plānā.',
+            label: L('Walks', 'Pastaigas'),
+            reply:
+              steps != null
+                ? L(`${F.int(steps)} steps a day on average. Walks stay in your weekly plan.`, `Vidēji ${F.int(steps)} soļu dienā. Pastaigas paliks tavā nedēļas plānā.`)
+                : L('Walks stay in your weekly plan.', 'Pastaigas paliks tavā nedēļas plānā.'),
           },
-          { label: 'Grūti pateikt', reply: 'Tas ir pilnīgi normāli. Nākamnedēļ pajautāšu vēlreiz — bez spiediena.' },
+          neutral("That's completely normal. I'll ask again next week — no pressure.", 'Tas ir pilnīgi normāli. Nākamnedēļ pajautāšu vēlreiz — bez spiediena.'),
         ],
       };
     case 'novelty':
       return {
-        question: 'Ko jaunu šonedēļ izmēģināji?',
+        question: L('What new thing did you try this week?', 'Ko jaunu šonedēļ izmēģināji?'),
         options: [
-          { label: 'Jaunu recepti', reply: 'Lieliski. Nākamnedēļ ieteikšu vēl vienu — šoreiz ar pākšaugiem, ja gribi.' },
-          { label: 'Jaunu maršrutu', reply: 'Jauns maršruts ir labākais iemesls iziet ārā. Nākamnedēļ — vēl viens virziens?' },
-          { label: 'Jaunu kustību', reply: 'Forši. Varbūt nākamnedēļ pamēģini to vēlreiz vai kaut ko pavisam citu.' },
-          { label: 'Grūti pateikt', reply: 'Arī tā gadās. Nākamnedēļ atsūtīšu vienu mazu ideju, ko pamēģināt, ja gribēsi.' },
+          opt(
+            ['A new recipe', 'Jaunu recepti'],
+            ["Lovely. Next week I'll suggest another one — this time with pulses, if you like.", 'Lieliski. Nākamnedēļ ieteikšu vēl vienu — šoreiz ar pākšaugiem, ja gribi.'],
+          ),
+          opt(
+            ['A new route', 'Jaunu maršrutu'],
+            ['A new route is the best reason to get outside. Another direction next week?', 'Jauns maršruts ir labākais iemesls iziet ārā. Nākamnedēļ — vēl viens virziens?'],
+          ),
+          opt(
+            ['A new activity', 'Jaunu kustību'],
+            ['Nice. Maybe try it again next week, or something completely different.', 'Forši. Varbūt nākamnedēļ pamēģini to vēlreiz vai kaut ko pavisam citu.'],
+          ),
+          neutral("That happens too. Next week I'll send one small idea to try, if you want.", 'Arī tā gadās. Nākamnedēļ atsūtīšu vienu mazu ideju, ko pamēģināt, ja gribēsi.'),
         ],
       };
     case 'gentle':
       return {
-        question: 'Kā tu šonedēļ jūties?',
+        question: L('How are you feeling this week?', 'Kā tu šonedēļ jūties?'),
         options: [
-          { label: 'Labi', reply: 'Prieks dzirdēt. Turpinām tādā pašā mierīgā ritmā.' },
-          { label: 'Tā neko', reply: 'Tas ir pilnīgi normāli. Nekas nav jāmaina — solis pa solim.' },
-          { label: 'Grūti', reply: 'Paldies, ka pastāstīji. Nākamnedēļ būs mazāk atgādinājumu un vairāk miera.' },
-          { label: 'Grūti pateikt', reply: 'Tas ir labi. Esmu šeit, kad būs vēlme.' },
+          opt(['Good', 'Labi'], ["Good to hear. Let's carry on at the same calm pace.", 'Prieks dzirdēt. Turpinām tādā pašā mierīgā ritmā.']),
+          opt(['So-so', 'Tā neko'], ["That's completely normal. Nothing needs to change — one step at a time.", 'Tas ir pilnīgi normāli. Nekas nav jāmaina — solis pa solim.']),
+          opt(
+            ["It's hard", 'Grūti'],
+            ['Thank you for telling me. Next week there will be fewer reminders and more calm.', 'Paldies, ka pastāstīji. Nākamnedēļ būs mazāk atgādinājumu un vairāk miera.'],
+          ),
+          neutral("That's okay. I'm here whenever you feel like it.", 'Tas ir labi. Esmu šeit, kad būs vēlme.'),
         ],
       };
     default:
       return {
-        question: 'Kas šonedēļ palīdzēja visvairāk?',
+        question: L('What helped most this week?', 'Kas šonedēļ palīdzēja visvairāk?'),
         options: [
-          { label: 'Maltītes', reply: 'Labi. Maltīšu ritms paliek tāds pats.' },
-          { label: 'Miegs', reply: nights != null ? `Šonedēļ ${nights} ${nights === 1 ? 'nakts' : 'naktis'} miega logā.` : 'Miega logs paliek tāds pats.' },
-          { label: 'Kustība', reply: steps != null ? `Vidēji ${fmtInt(steps)} soļu dienā.` : 'Kustības mērķis paliek tāds pats.' },
-          { label: 'Grūti pateikt', reply: 'Labi. Pajautāšu nākamnedēļ.' },
+          opt(['Meals', 'Maltītes'], ['Good. The meal rhythm stays the same.', 'Labi. Maltīšu ritms paliek tāds pats.']),
+          {
+            label: L('Sleep', 'Miegs'),
+            reply:
+              nights != null
+                ? L(`${nights} ${pluralFor('en', nights, 'night', 'nights')} in the sleep window this week.`, `Šonedēļ ${nights} ${nights === 1 ? 'nakts' : 'naktis'} miega logā.`)
+                : L('The sleep window stays the same.', 'Miega logs paliek tāds pats.'),
+          },
+          {
+            label: L('Movement', 'Kustība'),
+            reply: steps != null ? L(`${F.int(steps)} steps a day on average.`, `Vidēji ${F.int(steps)} soļu dienā.`) : L('The movement target stays the same.', 'Kustības mērķis paliek tāds pats.'),
+          },
+          neutral("OK. I'll ask next week.", 'Labi. Pajautāšu nākamnedēļ.'),
         ],
       };
   }
 }
 
 export function fakePushCopy(kind: PushKind, input: ToneInput, meal: 'lunch' | 'dinner' = 'lunch'): PushCopy {
+  const L = (en: string, lv: string) => pick(input.lang, en, lv);
+  const F = copyFormat(input.lang);
   const start = input.sleep?.window?.start ?? '23:00';
   const end = input.sleep?.window?.end ?? minToHm(hmToMin(start) + 30);
   const water = input.nutrition.waterMl;
-  const mealWord = meal === 'lunch' ? 'Pusdienas' : 'Vakariņas';
+  const mealWord = meal === 'lunch' ? L('Lunch', 'Pusdienas') : L('Dinner', 'Vakariņas');
   if (kind === 'sleep') {
     switch (input.tone) {
       case 'plan':
         return {
-          title: `Miega logs ${start}–${end}`,
-          body: `Plāns: tagad ierīces malā, ${minToHm(hmToMin(start) - 30)} tēja, ${start} gultā. Tā sasniegsi ${fmtDuration(input.sleep?.targetMin ?? 450)} miega.`,
+          title: L(`Sleep window ${start}–${end}`, `Miega logs ${start}–${end}`),
+          body: L(
+            `Plan: devices away now, tea at ${minToHm(hmToMin(start) - 30)}, in bed at ${start}. That gets you ${F.duration(input.sleep?.targetMin ?? 450)} of sleep.`,
+            `Plāns: tagad ierīces malā, ${minToHm(hmToMin(start) - 30)} tēja, ${start} gultā. Tā sasniegsi ${F.duration(input.sleep?.targetMin ?? 450)} miega.`,
+          ),
         };
       case 'novelty':
-        return { title: `Miega logs sākas ${start}`, body: 'Šovakar kaut kas jauns: liepziedu tēja un 10 minūtes papīra grāmatas telefona vietā. Rīt pastāsti, kā gulējās.' };
+        return {
+          title: L(`Sleep window starts at ${start}`, `Miega logs sākas ${start}`),
+          body: L(
+            'Something new tonight: linden tea and 10 minutes with a paper book instead of your phone. Tell me tomorrow how you slept.',
+            'Šovakar kaut kas jauns: liepziedu tēja un 10 minūtes papīra grāmatas telefona vietā. Rīt pastāsti, kā gulējās.',
+          ),
+        };
       case 'gentle':
-        return { title: 'ZestWell', body: `Diena bija gana. Tavs miega logs ir ap ${start} — ${readyWord(input)}, noliec telefonu un uztaisi tēju.` };
+        return {
+          title: 'ZestWell',
+          body: L(
+            `The day has been enough. Your sleep window is around ${start} — ${readyWord(input)}, put your phone down and make some tea.`,
+            `Diena bija gana. Tavs miega logs ir ap ${start} — ${readyWord(input)}, noliec telefonu un uztaisi tēju.`,
+          ),
+        };
       default:
-        return { title: `Miega logs ${start}–${end}`, body: `Drīz sākas tavs miega logs. Laiks nolikt ierīces malā.` };
+        return {
+          title: L(`Sleep window ${start}–${end}`, `Miega logs ${start}–${end}`),
+          body: L('Your sleep window starts soon. Time to put devices away.', `Drīz sākas tavs miega logs. Laiks nolikt ierīces malā.`),
+        };
     }
   }
   if (kind === 'water') {
     switch (input.tone) {
       case 'plan': {
         const hour = Math.min(21, Math.floor(hmToMin(input.localTime ?? '15:00') / 60) + 1);
+        const by = F.litres(Math.min(water.target, water.value + 500));
         return {
-          title: `Ūdens: ${litresOf(water)}`,
-          body: `Viena glāze tagad — un līdz ${hour}:00 būsi pie ${fmtLitres(Math.min(water.target, water.value + 500))}.`,
+          title: L(`Water: ${litresOf(water, input)}`, `Ūdens: ${litresOf(water, input)}`),
+          body: L(`One glass now — and by ${hour}:00 you'll be at ${by}.`, `Viena glāze tagad — un līdz ${hour}:00 būsi pie ${by}.`),
         };
       }
       case 'novelty':
-        return { title: 'Ūdens ar garšu', body: 'Pamēģini ūdeni ar gurķi un piparmētru — tā pati glāze, cita garša.' };
+        return {
+          title: L('Water with a twist', 'Ūdens ar garšu'),
+          body: L('Try water with cucumber and mint — the same glass, a different taste.', 'Pamēģini ūdeni ar gurķi un piparmētru — tā pati glāze, cita garša.'),
+        };
       case 'gentle':
-        return { title: 'ZestWell', body: 'Ja ērti, iedzer malku ūdens. Nekas nav nokavēts.' };
+        return { title: 'ZestWell', body: L("If it's convenient, have a sip of water. There's still plenty of time.", 'Ja ērti, iedzer malku ūdens. Nekas nav nokavēts.') };
       default:
-        return { title: 'Ūdens', body: `Šodien ${litresOf(water)}. Laiks glāzei ūdens.` };
+        return { title: L('Water', 'Ūdens'), body: L(`${litresOf(water, input)} today. Time for a glass of water.`, `Šodien ${litresOf(water, input)}. Laiks glāzei ūdens.`) };
     }
   }
   // Care mode: a meal reminder is about eating regularly, never about tracking.
   if (input.care) {
-    return { title: 'ZestWell', body: `Vai ${meal === 'lunch' ? 'pusdienām' : 'vakariņām'} jau ir atrasts brīdis? Regulāra maltīte palīdz justies labāk.` };
+    return {
+      title: 'ZestWell',
+      body: L(
+        `Have you found a moment for ${meal === 'lunch' ? 'lunch' : 'dinner'} yet? A regular meal helps you feel better.`,
+        `Vai ${meal === 'lunch' ? 'pusdienām' : 'vakariņām'} jau ir atrasts brīdis? Regulāra maltīte palīdz justies labāk.`,
+      ),
+    };
   }
   // Name a concrete option (pantry → liked foods → default) so the reminder is usable, not just a nudge to log.
   const food = namedFood(input);
   switch (input.tone) {
     case 'plan':
-      return { title: mealWord, body: `${mealWord} vēl nav ierakstītas. Ātrs variants: ${food}. Viens foto — un plāns būs pilns.` };
+      return {
+        title: mealWord,
+        body: L(`${mealWord} isn't logged yet. A quick option: ${food}. One photo — and the plan is complete.`, `${mealWord} vēl nav ierakstītas. Ātrs variants: ${food}. Viens foto — un plāns būs pilns.`),
+      };
     case 'novelty':
-      return { title: `Kas šodien uz šķīvja?`, body: `${mealWord} vēl nav. Ja gribi ko ātru — ${food}; ja ko jaunu, nofotografē, kas sanāk.` };
+      return {
+        title: L("What's on the plate today?", `Kas šodien uz šķīvja?`),
+        body: L(
+          `No ${meal} yet. For something quick — ${food}; for something new, take a photo of what you make.`,
+          `${mealWord} vēl nav. Ja gribi ko ātru — ${food}; ja ko jaunu, nofotografē, kas sanāk.`,
+        ),
+      };
     case 'gentle':
-      return { title: 'ZestWell', body: `Ja sanāk, paēd ${meal === 'lunch' ? 'pusdienas' : 'vakariņas'} — kaut vai ${food}. Arī aptuveni ir labi.` };
+      return {
+        title: 'ZestWell',
+        body: L(`If it works out, have some ${meal} — even just ${food}. Close enough is fine too.`, `Ja sanāk, paēd ${meal === 'lunch' ? 'pusdienas' : 'vakariņas'} — kaut vai ${food}. Arī aptuveni ir labi.`),
+      };
     default:
-      return { title: mealWord, body: `${mealWord} vēl nav pievienotas. Der ${food}.` };
+      return { title: mealWord, body: L(`${mealWord} hasn't been added yet. A good option: ${food}.`, `${mealWord} vēl nav pievienotas. Der ${food}.`) };
   }
 }
 
 export function fakeTrendsInsight(input: TrendsInput): string {
-  const food = foodIdeas(input.preferences ?? DEFAULT_PREFS);
+  const L = (en: string, lv: string) => pick(input.lang, en, lv);
+  const F = copyFormat(input.lang);
+  const food = foodIdeas(input.preferences ?? DEFAULT_PREFS, input.lang);
   const proteinLow = input.avgProteinG < input.targetProteinG * 0.9;
   // Care mode: no energy comparisons at all.
   if (input.care) {
     return proteinLow
-      ? 'Šajās dienās svarīgākais ir regulāras maltītes. Ja gribi, vakariņām pievieno vienu olbaltumvielu avotu.'
-      : 'Šajās dienās svarīgākais ir regulāras maltītes un atpūta. Nekas nav jāsasniedz.';
+      ? L(
+          'Regular meals matter most these days. If you like, add one source of protein to dinner.',
+          'Šajās dienās svarīgākais ir regulāras maltītes. Ja gribi, vakariņām pievieno vienu olbaltumvielu avotu.',
+        )
+      : L('Regular meals and rest matter most these days. There is nothing to reach.', 'Šajās dienās svarīgākais ir regulāras maltītes un atpūta. Nekas nav jāsasniedz.');
   }
   const kcalClose = input.targetKcal > 0 && Math.abs(input.avgKcal - input.targetKcal) / input.targetKcal <= 0.08;
   // Never print a daily energy figure below the safety floor (e.g. when only a few meals were logged).
   const kcalOk = input.avgKcal >= KCAL_FLOOR[input.sex];
+  const energyClose = L('Energy is staying close to the target.', 'Enerģija turas tuvu mērķim.');
   switch (input.tone) {
     case 'plan':
-      return `${kcalOk ? `Vidēji ${fmtInt(input.avgKcal)} kcal pret mērķi ${fmtInt(input.targetKcal)}. ` : ''}Olbaltumvielas vidēji ${fmtInt(input.avgProteinG)} g no ${fmtInt(input.targetProteinG)} g${proteinLow ? ' — plāns: vakariņās viens olbaltumvielu avots (+18 g).' : ' — plāns strādā, turpinām.'}`;
+      return L(
+        `${kcalOk ? `${F.int(input.avgKcal)} kcal on average against a target of ${F.int(input.targetKcal)}. ` : ''}Protein averages ${F.int(input.avgProteinG)} g of ${F.int(input.targetProteinG)} g${proteinLow ? ' — plan: one source of protein with dinner (+18 g).' : " — the plan is working, let's keep going."}`,
+        `${kcalOk ? `Vidēji ${F.int(input.avgKcal)} kcal pret mērķi ${F.int(input.targetKcal)}. ` : ''}Olbaltumvielas vidēji ${F.int(input.avgProteinG)} g no ${F.int(input.targetProteinG)} g${proteinLow ? ' — plāns: vakariņās viens olbaltumvielu avots (+18 g).' : ' — plāns strādā, turpinām.'}`,
+      );
     case 'novelty':
       return proteinLow
-        ? `Vakariņas ir labākā vieta olbaltumvielām. Ideja: šonedēļ pamēģini vienu jaunu vakariņu recepti ar ${food.dinnerNovelty}.`
-        : 'Nedēļa bija līdzsvarota. Ideja: pamēģini vienu jaunu ēdienu, ko vēl neesi gatavojis vai gatavojusi.';
+        ? L(
+            `Dinner is the best place for protein. An idea: this week try one new dinner recipe with ${food.dinnerNovelty}.`,
+            `Vakariņas ir labākā vieta olbaltumvielām. Ideja: šonedēļ pamēģini vienu jaunu vakariņu recepti ar ${food.dinnerNovelty}.`,
+          )
+        : L(
+            "The week was balanced. An idea: try one new dish you haven't cooked before.",
+            'Nedēļa bija līdzsvarota. Ideja: pamēģini vienu jaunu ēdienu, ko vēl neesi gatavojis vai gatavojusi.',
+          );
     case 'gentle':
-      return `${kcalClose ? 'Enerģija turas tuvu mērķim.' : 'Nedēļa bija sava ritma.'} ${proteinLow ? 'Ja gribi, vakariņām pievieno vienu olbaltumvielu avotu — bez spiediena.' : 'Nekas nav jāmaina.'}`;
+      return `${kcalClose ? energyClose : L('The week had its own rhythm.', 'Nedēļa bija sava ritma.')} ${
+        proteinLow ? L('If you like, add one source of protein to dinner — no pressure.', 'Ja gribi, vakariņām pievieno vienu olbaltumvielu avotu — bez spiediena.') : L('Nothing needs to change.', 'Nekas nav jāmaina.')
+      }`;
     default:
-      return `${kcalClose ? 'Enerģija turas tuvu mērķim.' : kcalOk ? `Vidēji ${fmtInt(input.avgKcal)} kcal dienā.` : 'Ne visas dienas ir pilnībā ierakstītas.'} ${proteinLow ? 'Vakariņas ir labākā vieta olbaltumvielām — ja gribi, pievieno tām vienu olbaltumvielu avotu.' : 'Olbaltumvielas ir tuvu mērķim.'}`;
+      return `${
+        kcalClose ? energyClose : kcalOk ? L(`${F.int(input.avgKcal)} kcal a day on average.`, `Vidēji ${F.int(input.avgKcal)} kcal dienā.`) : L('Not every day is fully logged.', 'Ne visas dienas ir pilnībā ierakstītas.')
+      } ${
+        proteinLow
+          ? L(
+              'Dinner is the best place for protein — if you like, add one source of protein to it.',
+              'Vakariņas ir labākā vieta olbaltumvielām — ja gribi, pievieno tām vienu olbaltumvielu avotu.',
+            )
+          : L('Protein is close to the target.', 'Olbaltumvielas ir tuvu mērķim.')
+      }`;
   }
 }
 

@@ -22,7 +22,8 @@ export async function likedFoods(db: Db, userId: string, date: string): Promise<
   return rankFoods(items.map((i) => i.name), favs.map((f) => f.name));
 }
 
-const DRINKS = /^(kafija|tēja|ūdens|minerālūdens)\b/i;
+/** Latvian and English: the names are the user's own, whatever the app language. */
+const DRINKS = /^(kafija|tēja|ūdens|minerālūdens|coffee|tea|water|mineral water|sparkling water)\b/i;
 
 /** Most frequent first; favourites count as 2 logs each; drinks are not food ideas. */
 export function rankFoods(logged: string[], favs: string[] = []): string[] {

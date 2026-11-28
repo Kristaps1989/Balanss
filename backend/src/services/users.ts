@@ -1,7 +1,7 @@
 import { eq } from 'drizzle-orm';
 
 import type { CareStatus, Devices, FoodPreferences, Me, Personality, Plan, Profile, Reminders, TonePreference } from '../../../shared/api';
-import { effectiveTone } from '../../../shared/personality';
+import { effectiveTone, styleDescription, styleName } from '../../../shared/personality';
 import { computeTargets, withDefaults } from '../../../shared/targets';
 import type { Db } from '../db/client';
 import { personalities, users, type PersonalityRow, type UserRow } from '../db/schema';
@@ -54,14 +54,15 @@ export function effectivePlan(user: Pick<UserRow, 'plan' | 'planExpiresAt'>, now
   return !user.planExpiresAt || user.planExpiresAt > now ? 'pro' : 'free';
 }
 
-export function toPersonality(row: PersonalityRow | null | undefined): Personality | null {
+/** The style name and description are written when shown, so they follow the user's language. */
+export function toPersonality(row: PersonalityRow | null | undefined, user: Pick<UserRow, 'profile' | 'lang'>): Personality | null {
   if (!row) return null;
   return {
     consent: true,
     levels: row.levels,
     scores: row.scores,
-    styleName: row.styleName,
-    styleDescription: row.styleDescription,
+    styleName: styleName(row.levels, user.profile.sex, user.lang),
+    styleDescription: styleDescription(row.levels, user.lang),
     testedAt: row.testedAt.toISOString(),
     retestFrom: row.retestFrom,
   };
@@ -77,12 +78,13 @@ export function toMe(user: UserRow, personality: PersonalityRow | null | undefin
   return {
     id: user.id,
     email: user.email,
+    lang: user.lang,
     profile: user.profile,
     targets: withDefaults(user.targets, user.profile),
     preferences: user.preferences ?? DEFAULT_PREFERENCES,
     aiPersonalization: user.aiPersonalization,
     care,
-    personality: toPersonality(personality),
+    personality: toPersonality(personality, user),
     tonePreference: pref,
     tone: effectiveTone(pref, personality?.levels ?? null),
     reminders: user.reminders,

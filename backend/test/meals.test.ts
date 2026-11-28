@@ -1,7 +1,7 @@
 import { afterAll, beforeAll, beforeEach, describe, expect, it } from 'vitest';
 
 import type { AuthTokens, Meal, NutritionStats } from '../../shared/api';
-import { barcodeCache, insights } from '../src/db/schema';
+import { barcodeCache, insights, users } from '../src/db/schema';
 import { ILZE_EMAIL, seedIlze } from '../src/seed-data';
 import { authed, db, JPEG_BASE64, loginByEmail, makeApp, resetDb, type TestContext } from './helpers';
 
@@ -183,6 +183,84 @@ describe('parse-text', () => {
       expect.objectContaining({ name: 'Rupjmaize', grams: 35, portionLabel: '1 šķēle' }),
     ]);
   });
+
+  it('parses a whole list: commas, new lines, English words and typos', async () => {
+    const res = await call({ method: 'POST', url: '/v1/meals/parse-text', payload: { text: '2 eggs, 2 bacons, cucamber\ncacao' } });
+    expect(res.json().items).toEqual([
+      expect.objectContaining({ name: 'Olas, vārītas', grams: 100, portionLabel: '2 gab.' }),
+      expect.objectContaining({ name: 'Bekons, cepts', grams: 20, portionLabel: '2 šķēles' }),
+      expect.objectContaining({ name: 'Gurķis', grams: 150, portionLabel: '1 gab.' }),
+      expect.objectContaining({ name: 'Kakao ar pienu', grams: 200, portionLabel: '1 tase' }),
+    ]);
+  });
+
+  it('starts a new food at the next count, and keeps a weight with its food', async () => {
+    const res = await call({ method: 'POST', url: '/v1/meals/parse-text', payload: { text: '2 olas 3 bekona šķēles, vista 150 g' } });
+    expect(res.json().items).toEqual([
+      expect.objectContaining({ name: 'Olas, vārītas', grams: 100 }),
+      expect.objectContaining({ name: 'Bekons, cepts', grams: 30 }),
+      expect.objectContaining({ name: 'Vistas krūtiņa', grams: 150, portionLabel: null }),
+    ]);
+  });
+
+  it('a whole day at once: each food carries the meal the user named', async () => {
+    const res = await call({
+      method: 'POST',
+      url: '/v1/meals/parse-text',
+      payload: { text: 'kafija\nBrokastīs: 2 olas, maize. Pusdienās zupa un maize\nVakariņas - vista 150 g, rīsi' },
+    });
+    expect(res.json().items.map((i: { name: string; meal?: string }) => [i.name, i.meal])).toEqual([
+      ['Kafija ar pienu', undefined],
+      ['Olas, vārītas', 'breakfast'],
+      ['Rupjmaize', 'breakfast'],
+      ['Dārzeņu zupa', 'lunch'],
+      ['Rupjmaize', 'lunch'],
+      ['Vistas krūtiņa', 'dinner'],
+      ['Rīsi, vārīti', 'dinner'],
+    ]);
+    const en = await call({ method: 'POST', url: '/v1/meals/parse-text', payload: { text: 'Breakfast: porridge. Lunch: soup, snack: apple, for dinner salmon' }, headers: { 'accept-language': 'en' } });
+    expect(en.json().items.map((i: { name: string; meal?: string }) => [i.name, i.meal])).toEqual([
+      ['Porridge', 'breakfast'],
+      ['Vegetable soup', 'lunch'],
+      ['Apple', 'snack'],
+      ['Salmon, fried', 'dinner'],
+    ]);
+    // A long day fits: the limit is 1000 characters.
+    const long = await call({ method: 'POST', url: '/v1/meals/parse-text', payload: { text: 'ābols, '.repeat(120).slice(0, 900) } });
+    expect(long.statusCode).toBe(200);
+  });
+
+  it('returns English names and portion labels for an English app (Accept-Language: en)', async () => {
+    const en = { 'accept-language': 'en' };
+    const res = await call({ method: 'POST', url: '/v1/meals/parse-text', payload: { text: '2 eggs, 2 bacons, cucamber\ncacao' }, headers: en });
+    expect(res.json().items).toEqual([
+      expect.objectContaining({ name: 'Eggs, boiled', grams: 100, portionLabel: '2 pcs', per100g: expect.objectContaining({ kcal: 156 }) }),
+      expect.objectContaining({ name: 'Bacon, fried', grams: 20, portionLabel: '2 slices' }),
+      expect.objectContaining({ name: 'Cucumber', grams: 150, portionLabel: '1 pc' }),
+      expect.objectContaining({ name: 'Cocoa with milk', grams: 200, portionLabel: '1 cup' }),
+    ]);
+    // The header also set the user's language.
+    expect((await db.select().from(users))[0]!.lang).toBe('en');
+
+    // Latvian input, English output; a weight stays a weight.
+    const mixed = await call({ method: 'POST', url: '/v1/meals/parse-text', payload: { text: 'pus glāze piena, 2 olas un maize, chicken 150 grams, half portion of porridge' }, headers: en });
+    expect(mixed.json().items).toEqual([
+      expect.objectContaining({ name: 'Milk, 2%', grams: 125, portionLabel: '0.5 glasses' }),
+      expect.objectContaining({ name: 'Eggs, boiled', portionLabel: '2 pcs' }),
+      expect.objectContaining({ name: 'Rye bread', portionLabel: '1 slice' }),
+      expect.objectContaining({ name: 'Chicken breast', grams: 150, portionLabel: null }),
+      expect.objectContaining({ name: 'Porridge', grams: 125, portionLabel: '0.5 portions' }),
+    ]);
+
+    // Photo analysis follows the same language, with the "none" alternative in English.
+    const photo = (await call({ method: 'POST', url: '/v1/meals/analyze', payload: { imageBase64: JPEG_BASE64, mediaType: 'image/jpeg', takenAt: '2026-09-27T13:05:00+03:00' }, headers: en })).json();
+    expect(photo.items.map((i: { name: string }) => i.name)).toEqual(['Chicken breast', 'Rice, boiled', 'Salad', 'Sauce']);
+    expect(photo.items[3].alternatives.map((a: { label: string }) => a.label)).toEqual(['Yoghurt sauce', 'Mayonnaise', 'No sauce']);
+
+    // Back in a Latvian app the same text is Latvian again.
+    const lv = await call({ method: 'POST', url: '/v1/meals/parse-text', payload: { text: '2 eggs' }, headers: { 'accept-language': 'lv' } });
+    expect(lv.json().items).toEqual([expect.objectContaining({ name: 'Olas, vārītas', portionLabel: '2 gab.' })]);
+  });
 });
 
 describe('barcode', () => {
@@ -214,6 +292,22 @@ describe('barcode', () => {
     expect(again.json().item.name).toBe('Kefīrs 2,5 %, Tukuma Piens');
     expect(ctx.fetch).not.toHaveBeenCalled();
     expect(await db.select().from(barcodeCache)).toHaveLength(1);
+  });
+
+  it('prefers the English product name for an English app and caches it separately', async () => {
+    const en = { 'accept-language': 'en' };
+    const withEnglish = { status: 1, product: { ...product.product, product_name_en: 'Kefir 2.5%' } };
+    ctx.fetch.mockResolvedValueOnce(new Response(JSON.stringify(withEnglish), { status: 200 }));
+    const res = await call({ method: 'GET', url: '/v1/foods/barcode/4750102000124', headers: en });
+    expect(res.json().item.name).toBe('Kefir 2.5%, Tukuma Piens');
+    ctx.fetch.mockClear();
+    expect((await call({ method: 'GET', url: '/v1/foods/barcode/4750102000124', headers: en })).json().item.name).toBe('Kefir 2.5%, Tukuma Piens');
+    expect(ctx.fetch).not.toHaveBeenCalled();
+    // A Latvian app looks the product up again and gets the Latvian name.
+    ctx.fetch.mockResolvedValueOnce(new Response(JSON.stringify(withEnglish), { status: 200 }));
+    const lv = await call({ method: 'GET', url: '/v1/foods/barcode/4750102000124', headers: { 'accept-language': 'lv' } });
+    expect(lv.json().item.name).toBe('Kefīrs 2,5 %, Tukuma Piens');
+    expect((await db.select().from(barcodeCache)).map((r) => r.ean).sort()).toEqual(['4750102000124', '4750102000124:en']);
   });
 
   it('returns null for unknown products and 502 when the lookup fails without cache', async () => {

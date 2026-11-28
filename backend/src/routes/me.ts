@@ -112,7 +112,7 @@ export const meRoutes: FastifyPluginAsync = async (app) => {
     const body = parse(z.object({ consent: z.boolean(), answers: z.array(z.unknown()) }), req.body);
     // Special-category data: without explicit consent nothing is stored.
     if (!body.consent) throw badRequest('consent_required', 'Consent is required to store the personality profile');
-    if (!validateAnswers(body.answers)) throw badRequest('invalid_answers', 'answers must be 20 integers from 1 to 5');
+    if (!validateAnswers(body.answers)) throw badRequest('invalid_answers', 'answers must be one integer from 1 to 5 per statement');
     const user = await getUser(db, req.userId);
     const existing = await getPersonality(db, user.id);
     const now = app.deps.now();
@@ -126,8 +126,8 @@ export const meRoutes: FastifyPluginAsync = async (app) => {
       answers: body.answers,
       scores,
       levels,
-      styleName: styleName(levels, user.profile.sex),
-      styleDescription: styleDescription(levels),
+      styleName: styleName(levels, user.profile.sex, user.lang),
+      styleDescription: styleDescription(levels, user.lang),
       testedAt: now,
       retestFrom: toISODate(retestFrom(now)),
       consentAt: now,

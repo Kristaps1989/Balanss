@@ -20,6 +20,17 @@ const BANNED: [RegExp, string][] = [
   [/izgāz/i, '"failed" judgement'],
 ];
 
+/** The same rules for the English copy. */
+const BANNED_EN: [RegExp, string][] = [
+  [/\bover (your |the |my )?(target|goal|limit)\b/i, 'over-target judgement'],
+  [/\bexceed/i, '"exceeded" framing'],
+  [/\btoo (much|many)\b/i, '"too much"'],
+  [/\b(missing|lacking|short of|fell short)\b/i, 'deficit framing — say what is there first, then "… to go"'],
+  [/\bbad(ly)?\b/i, '"bad" judgement'],
+  [/\bfail(ed|ure|ing|s)?\b/i, '"failed" judgement'],
+  [/\bburn(ed|t)? (it |that |them )?off\b|\bearn(ed)? (your|that|a) (meal|food|treat|dessert)/i, 'compensation framing'],
+];
+
 function files(p: string): string[] {
   const abs = path.join(ROOT, p);
   if (fs.statSync(abs).isFile()) return [abs];
@@ -46,6 +57,25 @@ describe('copy rules', () => {
     );
     expect(hits).toEqual([]);
   });
+
+  // English words also appear in code (identifiers, error codes, log lines), so the English
+  // rules look only inside quoted text that reads like a sentence (has a space), and skip
+  // lines that throw, log or describe an error for developers.
+  const literals = (line: string) =>
+    [...line.matchAll(/'((?:[^'\\]|\\.)*)'|"((?:[^"\\]|\\.)*)"|`((?:[^`\\]|\\.)*)`/g)].map((m) => m[1] ?? m[2] ?? m[3] ?? '').filter((s) => s.includes(' '));
+  const DEV_LINE = /\bthrow\b|Error\(|\blog\.|console\.|badRequest\(|notFound\(|unauthorized\(|\bwhy:/;
+
+  it.each(BANNED_EN)('no %s in English user-facing copy (%s)', (re) => {
+    const hits = all.flatMap((f) =>
+      fs
+        .readFileSync(f, 'utf8')
+        .split('\n')
+        .map((line, i) => ({ line, at: `${path.relative(ROOT, f)}:${i + 1}` }))
+        .filter(({ line }) => !/^\s*(\/\/|\*|\/\*)/.test(line) && !DEV_LINE.test(line) && literals(line).some((s) => re.test(s)))
+        .map(({ at, line }) => `${at}: ${line.trim().slice(0, 120)}`),
+    );
+    expect(hits).toEqual([]);
+  });
 });
 
 describe('brand name', () => {
@@ -55,8 +85,8 @@ describe('brand name', () => {
         .readFileSync(f, 'utf8')
         .split('\n')
         .map((line, i) => ({ line, at: `${path.relative(ROOT, f)}:${i + 1}` }))
-        // Internal identifiers stay: the balanss:// link scheme and storage keys ('balanss.theme').
-        .filter(({ line }) => !/^\s*(\/\/|\*|\/\*)/.test(line) && /balans[su]/i.test(line.replace(/balanss:\/\/|'balanss\.[\w.]+'/g, '')))
+        // Internal identifiers stay: the balanss:// link scheme, storage keys ('balanss.theme') and the Android application id.
+        .filter(({ line }) => !/^\s*(\/\/|\*|\/\*)/.test(line) && /balans[su]/i.test(line.replace(/balanss:\/\/|'balanss\.[\w.]+'|'lv\.balanss\.app'/g, '')))
         .map(({ at, line }) => `${at}: ${line.trim().slice(0, 100)}`),
     );
     expect(hits).toEqual([]);

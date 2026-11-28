@@ -2,6 +2,7 @@ import { router } from 'expo-router';
 import type { ReactNode } from 'react';
 import { Pressable, StyleSheet, Text, View } from 'react-native';
 
+import { tr } from '@/lib/i18n';
 import { colors, fonts, hit, themed } from '@/theme';
 
 import { Icon, type IconName } from './Icon';
@@ -45,7 +46,7 @@ export function IconButton({
   );
 }
 
-export function BackButton({ onPress, label = 'Atpakaļ' }: { onPress?: () => void; label?: string }) {
+export function BackButton({ onPress, label = tr('Back', 'Atpakaļ') }: { onPress?: () => void; label?: string }) {
   return (
     <IconButton
       icon="back"

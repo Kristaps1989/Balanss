@@ -2,11 +2,12 @@ import type { FastifyBaseLogger } from 'fastify';
 import { z } from 'zod';
 
 import type { AvoidFood, Diet, FoodPreferences, MealType, Nutrients, Recipe, Sex } from '../../../shared/api';
+import { formatNumberFor, pick, type Lang } from '../../../shared/i18n';
 import { fmtInt } from '../lib/format';
 import { callStructured, logAiFailure, type ClaudeClient } from './claude';
-import { CURATED_RECIPES, type CuratedRecipe } from './recipes-data';
+import { CURATED_RECIPES, curatedText, type CuratedRecipe } from './recipes-data';
 import { firstIssue, logSafetyRejection } from './safety';
-import { dataBlock, TONE_SYSTEM } from './tone';
+import { dataBlock, toneSystem } from './tone';
 
 /**
  * Meal ideas (Pro) for the next meal slot, filling what is left of today's
@@ -15,6 +16,9 @@ import { dataBlock, TONE_SYSTEM } from './tone';
  * Preferences are strict: every recipe (Claude's and the curated ones) is
  * checked against a keyword blacklist per diet and avoid-group; a recipe with a
  * single hit is dropped, and the set is topped up from the curated list.
+ *
+ * Text is written in the user's language (`RecipesInput.lang`). The blacklist holds
+ * Latvian and English keywords and always checks both, whatever the language.
  */
 
 export type RecipeFocus = 'protein' | 'fibre' | 'balanced';
@@ -28,6 +32,8 @@ export interface RecipesInput {
   remaining: Nutrients;
   focus: RecipeFocus;
   preferences: FoodPreferences;
+  /** Language of every text in the result. */
+  lang: Lang;
 }
 
 /** A recipe before it gets its stored id. */
@@ -43,8 +49,10 @@ export const MAX_MINUTES = 40;
 
 // ---------------------------------------------------------------- preference blacklist
 
-/** Word-start stems (lower-case) per group; matched after a non-letter or at the start. */
-const STEMS: Record<'meat' | 'fish' | AvoidFood | 'animal', string[]> = {
+type Group = AvoidFood | 'meat' | 'animal';
+
+/** Word-start stems (lower-case) per group; matched after a non-letter or at the start. Latvian. */
+const STEMS_LV: Record<'meat' | 'fish' | AvoidFood | 'animal', string[]> = {
   meat: ['gaļ', 'vist', 'cūk', 'liellop', 'tītar', 'pīle', 'pīļ', 'jēr', 'teļ', 'šķiņķ', 'bekon', 'desa', 'desiņ', 'cīsiņ', 'speķ', 'karbonād', 'akn', 'salami', 'prošut'],
   fish: ['ziv', 'lasi', 'laš', 'menc', 'siļķ', 'reņģ', 'tunc', 'skumbr', 'forel', 'brētliņ', 'šprot', 'garnel', 'krab', 'kalmār', 'mīdij', 'jūras velt', 'anšov', 'sardīn', 'karp', 'zandart', 'līdak', 'pikš', 'heks', 'surim'],
   lactose: ['pien', 'jogurt', 'kefīr', 'biezpien', 'sier', 'sviest', 'krējum', 'feta', 'fetu', 'fetas', 'mocarell', 'parmezān', 'rikot', 'maskarpon', 'halum', 'hallou', 'rūgušpien', 'skābpien', 'paniņ', 'sūkal', 'kazas sier'],
@@ -55,20 +63,54 @@ const STEMS: Record<'meat' | 'fish' | AvoidFood | 'animal', string[]> = {
   animal: ['medus', 'medu', 'želatīn'],
 } as Record<'meat' | 'fish' | AvoidFood | 'animal', string[]>;
 
-/** Plant or free-from phrases removed before matching, so "auzu dzēriens" or "bezglutēna maize" do not trigger. */
-const ALLOWED_PHRASES: Partial<Record<AvoidFood | 'meat' | 'animal', RegExp[]>> = {
+/**
+ * The same groups in English. A stem is left out when it would also start an unrelated
+ * Latvian word ("pie" → "piens", "malt" → "malta", "bun" → "buntīte"), because both lists
+ * are checked on every text.
+ */
+const STEMS_EN: Record<Group, string[]> = {
+  meat: ['meat', 'chicken', 'pork', 'beef', 'turkey', 'duck', 'goose', 'lamb', 'mutton', 'veal', 'venison', 'rabbit', 'poultry', 'ham', 'gammon', 'bacon', 'sausage', 'salami', 'pepperoni', 'chorizo', 'prosciutto', 'pancetta', 'frankfurter', 'hot dog', 'lard', 'liver', 'steak'],
+  fish: ['fish', 'salmon', 'cod', 'herring', 'tuna', 'mackerel', 'trout', 'sprat', 'shrimp', 'prawn', 'crab', 'squid', 'calamari', 'mussel', 'seafood', 'anchov', 'sardine', 'carp', 'pike', 'perch', 'hake', 'haddock', 'pollock', 'halibut', 'tilapia', 'sea bass', 'surimi', 'oyster', 'lobster', 'clam', 'scallop', 'caviar', 'worcestershire'],
+  lactose: ['milk', 'yoghurt', 'yogurt', 'kefir', 'curd', 'quark', 'cottage', 'cheese', 'butter', 'cream', 'crème', 'mozzarella', 'parmesan', 'ricotta', 'mascarpone', 'halloumi', 'cheddar', 'gouda', 'paneer', 'whey', 'ghee', 'custard', 'skyr'],
+  gluten: ['wheat', 'rye', 'barley', 'spelt', 'semolina', 'bulgur', 'couscous', 'pasta', 'spaghetti', 'macaroni', 'penne', 'fusilli', 'noodle', 'lasagn', 'bread', 'toast', 'baguette', 'bagel', 'crouton', 'lavash', 'tortilla', 'wrap', 'pita', 'pitta', 'pastry', 'pizza', 'dumpling', 'pancake', 'biscuit', 'cracker', 'cake', 'flour', 'oat', 'soy sauce', 'soya sauce', 'crispbread', 'granola', 'muesli', 'seitan'],
+  nuts: ['nut', 'peanut', 'walnut', 'almond', 'hazelnut', 'chestnut', 'pistachio', 'pecan', 'macadamia', 'cashew', 'marzipan', 'praline', 'pesto'],
+  eggs: ['egg', 'omelet', 'frittata', 'quiche', 'meringue', 'mayo'],
+  pork: ['pork', 'ham', 'gammon', 'bacon', 'lard', 'sausage', 'salami', 'pepperoni', 'chorizo', 'prosciutto', 'pancetta', 'frankfurter', 'hot dog'],
+  animal: ['honey', 'gelatin'],
+};
+
+const STEMS = Object.fromEntries((Object.keys(STEMS_EN) as Group[]).map((g) => [g, [...(STEMS_LV[g] ?? []), ...STEMS_EN[g]]])) as Record<Group, string[]>;
+
+/** Plant or free-from phrases removed before matching, so "auzu dzēriens", "oat milk" or "bezglutēna maize" do not trigger. */
+const ALLOWED_PHRASES: Partial<Record<Group, RegExp[]>> = {
   lactose: [
     /(auzu|sojas|mandeļu|kokosriekstu|kokosa|rīsu|augu|zirņu)\s+(pien|jogurt|krējum|dzērien|sier)\p{L}*/giu,
     /bezlaktozes\s+\p{L}+/giu,
     /(zemesriekstu|mandeļu|riekstu|kakao|kokosriekstu)\s+sviest\p{L}*/giu,
+    /(oat|soya?|almond|coconut|rice|plant|pea|cashew|hazelnut)(-based)?\s+(milk|yoghurt|yogurt|cream|drink|cheese|butter)\p{L}*/giu,
+    /(lactose-free|dairy-free|vegan|plant-based)\s+\p{L}+/giu,
+    /(peanut|almond|cashew|hazelnut|nut|seed|sunflower|cocoa|coconut)\s+butter\p{L}*/giu,
+    /butternut\p{L}*/giu,
+    /butter\s+beans?/giu,
   ],
-  gluten: [/bezglutēna\s+\p{L}+/giu, /(griķu|rīsu|kukurūzas|mandeļu|kokosriekstu|zirņu|aunazirņu|kartupeļu)\s+(milt|nūdel|tortilj|maiz|pank)\p{L}*/giu],
-  nuts: [/kokos\p{L}*/giu, /muskatriekst\p{L}*/giu],
-  eggs: [/olīv\p{L}*/giu],
+  gluten: [
+    /bezglutēna\s+\p{L}+/giu,
+    /(griķu|rīsu|kukurūzas|mandeļu|kokosriekstu|zirņu|aunazirņu|kartupeļu)\s+(milt|nūdel|tortilj|maiz|pank)\p{L}*/giu,
+    // Latvian "pasta" is a paste (tomato, curry …), not pasta.
+    /(tomātu|karija|čili|miso|ķiploku|olīvu|sezama|riekstu|zemesriekstu|tahini)\s+past\p{L}*/giu,
+    // Latvian "pastaiga" (a walk) starts like English "pasta".
+    /pastaig\p{L}*/giu,
+    /gluten[- ]free\s+\p{L}+/giu,
+    /(buckwheat|rice|corn|almond|coconut|pea|chickpea|potato|tapioca)\s+(flour|noodle|tortilla|bread|pancake|pasta|cake|cracker)\p{L}*/giu,
+  ],
+  nuts: [/kokos\p{L}*/giu, /muskatriekst\p{L}*/giu, /nutmeg\p{L}*/giu, /nutrition\p{L}*/giu],
+  eggs: [/olīv\p{L}*/giu, /eggplant\p{L}*/giu, /(egg-free|vegan)\s+\p{L}+/giu],
+  // English "medium" would otherwise start like Latvian "medus" (honey).
+  animal: [/medium\p{L}*/giu],
 };
 
-function groupsFor(p: FoodPreferences): (AvoidFood | 'meat' | 'animal')[] {
-  const g = new Set<AvoidFood | 'meat' | 'animal'>(p.avoid);
+function groupsFor(p: FoodPreferences): Group[] {
+  const g = new Set<Group>(p.avoid);
   const diet: Diet = p.diet;
   if (diet === 'pescatarian' || diet === 'vegetarian' || diet === 'vegan') g.add('meat');
   if (diet === 'vegetarian' || diet === 'vegan') g.add('fish');
@@ -80,7 +122,7 @@ function groupsFor(p: FoodPreferences): (AvoidFood | 'meat' | 'animal')[] {
   return [...g];
 }
 
-function hits(text: string, group: AvoidFood | 'meat' | 'animal'): string | null {
+function hits(text: string, group: Group): string | null {
   let t = ` ${text.toLowerCase()} `;
   for (const re of ALLOWED_PHRASES[group] ?? []) t = t.replace(re, ' ');
   for (const stem of STEMS[group] ?? []) {
@@ -100,8 +142,8 @@ export function preferenceViolation(recipe: Pick<Recipe, 'title' | 'ingredients'
 }
 
 /** Which avoid-groups / diets a text list trips (used by the curated-data consistency test). */
-export function blacklistGroups(recipe: Pick<Recipe, 'title' | 'ingredients'>): (AvoidFood | 'meat' | 'animal')[] {
-  const all: (AvoidFood | 'meat' | 'animal')[] = ['meat', 'fish', 'lactose', 'gluten', 'nuts', 'eggs', 'pork', 'animal'];
+export function blacklistGroups(recipe: Pick<Recipe, 'title' | 'ingredients'>): Group[] {
+  const all: Group[] = ['meat', 'fish', 'lactose', 'gluten', 'nuts', 'eggs', 'pork', 'animal'];
   const texts = [recipe.title, ...recipe.ingredients.map((i) => i.name)];
   return all.filter((g) => texts.some((t) => hits(t, g)));
 }
@@ -109,6 +151,7 @@ export function blacklistGroups(recipe: Pick<Recipe, 'title' | 'ingredients'>): 
 // ---------------------------------------------------------------- focus and "why"
 
 const SLOT_FOR: Record<MealType, string> = { breakfast: 'brokastīm', lunch: 'pusdienām', snack: 'uzkodām', dinner: 'vakariņām' };
+const SLOT_FOR_EN: Record<MealType, string> = { breakfast: 'for breakfast', lunch: 'for lunch', snack: 'for a snack', dinner: 'for dinner' };
 
 /** The largest relative gap left today: protein or fibre (never energy). */
 export function recipeFocus(remaining: Nutrients, targets: Nutrients): RecipeFocus {
@@ -118,7 +161,13 @@ export function recipeFocus(remaining: Nutrients, targets: Nutrients): RecipeFoc
   return p >= f ? 'protein' : 'fibre';
 }
 
-export function whyText(r: Pick<Recipe, 'perServing'>, focus: RecipeFocus, mealType: MealType): string {
+export function whyText(r: Pick<Recipe, 'perServing'>, focus: RecipeFocus, mealType: MealType, lang: Lang = 'lv'): string {
+  if (lang === 'en') {
+    const en = SLOT_FOR_EN[mealType];
+    if (focus === 'protein') return `+${formatNumberFor('en', r.perServing.proteinG)} g protein ${en}`;
+    if (focus === 'fibre') return `+${formatNumberFor('en', r.perServing.fibreG)} g fibre ${en}`;
+    return `A balanced meal ${en}`;
+  }
   const slot = SLOT_FOR[mealType];
   if (focus === 'protein') return `+${fmtInt(r.perServing.proteinG)} g olbaltumvielu ${slot}`;
   if (focus === 'fibre') return `+${fmtInt(r.perServing.fibreG)} g šķiedrvielu ${slot}`;
@@ -127,10 +176,10 @@ export function whyText(r: Pick<Recipe, 'perServing'>, focus: RecipeFocus, mealT
 
 // ---------------------------------------------------------------- curated fallback
 
-function fits(r: CuratedRecipe, prefs: FoodPreferences): boolean {
+function fits(r: CuratedRecipe, prefs: FoodPreferences, lang: Lang): boolean {
   if (prefs.diet !== 'any' && !r.diets.includes(prefs.diet)) return false;
   if (prefs.avoid.some((a) => r.contains.includes(a))) return false;
-  return preferenceViolation(r, prefs) === null;
+  return preferenceViolation(curatedText(r, lang), prefs) === null;
 }
 
 const NEIGHBOUR: Record<MealType, MealType[]> = {
@@ -140,16 +189,17 @@ const NEIGHBOUR: Record<MealType, MealType[]> = {
   snack: ['breakfast', 'lunch', 'dinner'],
 };
 
-function toDraft(r: CuratedRecipe, focus: RecipeFocus, mealType: MealType): RecipeDraft {
+function toDraft(r: CuratedRecipe, focus: RecipeFocus, mealType: MealType, lang: Lang): RecipeDraft {
+  const text = curatedText(r, lang);
   return {
-    title: r.title,
+    title: text.title,
     minutes: r.minutes,
     servings: r.servings,
-    ingredients: r.ingredients,
-    steps: r.steps,
+    ingredients: text.ingredients,
+    steps: text.steps,
     perServing: r.perServing,
-    why: whyText(r, focus, mealType),
-    tags: r.tags,
+    why: whyText(r, focus, mealType, lang),
+    tags: text.tags,
     servingGrams: r.servingGrams,
   };
 }
@@ -157,14 +207,15 @@ function toDraft(r: CuratedRecipe, focus: RecipeFocus, mealType: MealType): Reci
 /** Up to `count` curated recipes for the slot (then neighbouring slots), best for the focus first. */
 export function curatedRecipes(input: RecipesInput, count = RECIPE_COUNT, excludeTitles: string[] = []): RecipeDraft[] {
   const score = (r: CuratedRecipe) => (input.focus === 'fibre' ? r.perServing.fibreG : input.focus === 'protein' ? r.perServing.proteinG : 0);
-  const pool = CURATED_RECIPES.filter((r) => fits(r, input.preferences) && !excludeTitles.includes(r.title));
+  const lang = input.lang;
+  const pool = CURATED_RECIPES.filter((r) => fits(r, input.preferences, lang) && !excludeTitles.includes(curatedText(r, lang).title));
   const out: CuratedRecipe[] = [];
   for (const slot of [input.mealType, ...NEIGHBOUR[input.mealType]]) {
     const forSlot = pool.filter((r) => r.mealTypes.includes(slot) && !out.includes(r)).sort((a, b) => score(b) - score(a) || a.key.localeCompare(b.key));
     for (const r of forSlot) if (out.length < count) out.push(r);
     if (out.length >= count) break;
   }
-  return out.map((r) => toDraft(r, input.focus, input.mealType));
+  return out.map((r) => toDraft(r, input.focus, input.mealType, lang));
 }
 
 // ---------------------------------------------------------------- validation of Claude output
@@ -181,7 +232,7 @@ export function validRecipe(r: z.infer<typeof RecipeSchema>, input: RecipesInput
   if (!(p.kcal >= 50 && p.kcal <= 1200) || [p.proteinG, p.carbsG, p.fatG, p.fibreG].some((v) => !(v >= 0 && v <= 150))) return 'nutrients';
   const violation = preferenceViolation({ title, ingredients: r.ingredients }, input.preferences);
   if (violation) return `preference:${violation}`;
-  const ctx = { sex: input.sex, care: input.care };
+  const ctx = { sex: input.sex, care: input.care, lang: input.lang };
   const issue = firstIssue(
     [
       [title, 80],
@@ -230,12 +281,17 @@ export const fakeRecipeEngine: RecipeEngine = {
 export function claudeRecipeEngine(client: ClaudeClient, model: string): RecipeEngine {
   return {
     async recipes(input, log) {
-      const task = `Iesaki ${RECIPE_COUNT} maltīšu idejas maltītei "${input.mealType}". Galvenais fokuss: ${input.focus}. Ievēro "preferences" stingri.`;
+      const task = pick(
+        input.lang,
+        `Suggest ${RECIPE_COUNT} meal ideas for the meal "${input.mealType}". Main focus: ${input.focus}. Follow "preferences" strictly.`,
+        `Iesaki ${RECIPE_COUNT} maltīšu idejas maltītei "${input.mealType}". Galvenais fokuss: ${input.focus}. Ievēro "preferences" stingri.`,
+      );
       const data = { date: input.date, sex: input.sex, care: input.care, mealType: input.mealType, remainingToday: input.remaining, focus: input.focus, preferences: input.preferences };
       try {
         const out = await callStructured(client, model, log, {
           route: 'recipes',
-          system: TONE_SYSTEM,
+          // The copy routes' system prompt of that language (it holds the meal-idea and ethics rules), so the cache is shared.
+          system: toneSystem(input.lang),
           schema: RecipesSchema,
           effort: 'medium',
           maxTokens: 12_000,

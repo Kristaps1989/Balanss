@@ -13,9 +13,10 @@ import { ProgressBar } from '@/components/ProgressBar';
 import { Screen } from '@/components/Screen';
 import { ErrorState, Loading } from '@/components/States';
 import { dayLabel, formatNumber, grams, plural, timeOf } from '@/lib/format';
+import { getLang, tr } from '@/lib/i18n';
 import { useToday } from '@/lib/today';
 import { addDays } from '@shared/dates';
-import { MEAL_LABEL, MEAL_ORDER, itemsTotals } from '@shared/nutrition';
+import { MEAL_ORDER, itemsTotals, mealLabel } from '@shared/nutrition';
 import { colors, fonts, radius, type, themed } from '@/theme';
 
 /** "Kafija ar pienu" → "kafija ar pienu" when it follows another item (keeps acronyms). */
@@ -39,16 +40,16 @@ export default function FoodLog() {
   const header = (
     <View style={styles.header}>
       <Text style={type.h1} accessibilityRole="header">
-        Uzturs
+        {tr('Food', 'Uzturs')}
       </Text>
       <View style={styles.dayNav}>
-        <IconButton icon="chevronLeft" label="Iepriekšējā diena" size={20} onPress={() => setDate(addDays(date, -1))} />
+        <IconButton icon="chevronLeft" label={tr('Previous day', 'Iepriekšējā diena')} size={20} onPress={() => setDate(addDays(date, -1))} />
         <Text style={styles.dayLabel} testID="day-label">
           {dayLabel(date, today)}
         </Text>
         <IconButton
           icon="chevron"
-          label="Nākamā diena"
+          label={tr('Next day', 'Nākamā diena')}
           size={20}
           color={isToday ? colors.boxBorder : colors.ink}
           disabled={isToday}
@@ -66,10 +67,10 @@ export default function FoodLog() {
   const byType = new Map<MealType, Meal[]>();
   meals.forEach((m) => byType.set(m.type, [...(byType.get(m.type) ?? []), m]));
   const macros = [
-    { label: 'Olbaltumv.', p: nutrition.proteinG, color: colors.protein, track: colors.proteinTrack },
-    { label: 'Ogļhidr.', p: nutrition.carbsG, color: colors.carbs, track: colors.carbsTrack },
-    { label: 'Tauki', p: nutrition.fatG, color: colors.fat, track: colors.fatTrack },
-    { label: 'Šķiedrv.', p: nutrition.fibreG, color: colors.fibre, track: colors.fibreTrack },
+    { label: tr('Protein', 'Olbaltumv.'), p: nutrition.proteinG, color: colors.protein, track: colors.proteinTrack },
+    { label: tr('Carbs', 'Ogļhidr.'), p: nutrition.carbsG, color: colors.carbs, track: colors.carbsTrack },
+    { label: tr('Fat', 'Tauki'), p: nutrition.fatG, color: colors.fat, track: colors.fatTrack },
+    { label: tr('Fibre', 'Šķiedrv.'), p: nutrition.fibreG, color: colors.fibre, track: colors.fibreTrack },
   ];
   const calcium = nutrition.calciumMg;
 
@@ -83,7 +84,7 @@ export default function FoodLog() {
             <Text style={styles.kcalTarget}> / {formatNumber(nutrition.kcal.target)} kcal</Text>
           </Text>
           <Pressable onPress={() => router.push('/nutrition/trends')} accessibilityRole="link" hitSlop={8} style={{ paddingVertical: 10, paddingLeft: 12 }}>
-            <Text style={type.link}>Tendences</Text>
+            <Text style={type.link}>{tr('Trends', 'Tendences')}</Text>
           </Pressable>
         </View>
         <ProgressBar progress={nutrition.kcal.value / nutrition.kcal.target} color={colors.kcal} trackColor={colors.kcalTrack} />
@@ -98,8 +99,8 @@ export default function FoodLog() {
             </View>
           ))}
         </View>
-        <View style={styles.calcium} accessible accessibilityLabel={`Kalcijs, aptuveni: ${formatNumber(calcium.value)} no ${formatNumber(calcium.target)} miligramiem`} testID="log-calcium">
-          <Text style={styles.macroLabel}>Kalcijs · aptuveni</Text>
+        <View style={styles.calcium} accessible accessibilityLabel={tr(`Calcium, approximate: ${formatNumber(calcium.value)} of ${formatNumber(calcium.target)} milligrams`, `Kalcijs, aptuveni: ${formatNumber(calcium.value)} no ${formatNumber(calcium.target)} miligramiem`)} testID="log-calcium">
+          <Text style={styles.macroLabel}>{tr('Calcium · approx.', 'Kalcijs · aptuveni')}</Text>
           <View style={{ flex: 1 }}>
             <ProgressBar progress={calcium.value / calcium.target} color={colors.calcium} trackColor={colors.calciumTrack} />
           </View>
@@ -111,8 +112,8 @@ export default function FoodLog() {
 
       {isToday && (
         <View style={{ flexDirection: 'row', gap: 10 }}>
-          <Button label="Foto" icon="camera" onPress={() => router.push('/nutrition/camera')} style={{ flex: 1 }} size="md" />
-          <Button label="Citādi" icon="text" variant="light" onPress={() => router.push('/food-add')} style={{ flex: 1 }} size="md" />
+          <Button label={tr('Photo', 'Foto')} icon="camera" onPress={() => router.push('/nutrition/camera')} style={{ flex: 1 }} size="md" />
+          <Button label={tr('Other ways', 'Citādi')} icon="text" variant="light" onPress={() => router.push('/food-add')} style={{ flex: 1 }} size="md" />
         </View>
       )}
 
@@ -124,10 +125,10 @@ export default function FoodLog() {
       })}
 
       {isToday && (
-        <Card style={styles.recipes} onPress={() => router.push('/nutrition/recipes')} accessibilityLabel="Receptes tavam mērķim">
+        <Card style={styles.recipes} onPress={() => router.push('/nutrition/recipes')} accessibilityLabel={tr('Recipes for your goal', 'Receptes tavam mērķim')}>
           <View style={{ flex: 1, gap: 2 }}>
-            <Text style={type.section}>Receptes tavam mērķim</Text>
-            <Text style={type.secondary}>Idejas nākamajai maltītei pēc tā, kas šodien vēl noderētu</Text>
+            <Text style={type.section}>{tr('Recipes for your goal', 'Receptes tavam mērķim')}</Text>
+            <Text style={type.secondary}>{tr('Ideas for your next meal, based on what would still be useful today', 'Idejas nākamajai maltītei pēc tā, kas šodien vēl noderētu')}</Text>
           </View>
           {me.data?.plan === 'pro' ? <Icon name="chevron" color={colors.caption} size={20} /> : <Text style={styles.pro}>PRO</Text>}
         </Card>
@@ -143,8 +144,12 @@ function MealCard({ type: t, meals, date }: { type: MealType; meals: Meal[]; dat
   const first = meals[0];
   const meta = [
     timeOf(first.eatenAt),
-    `${Math.round(totals.proteinG)} g olbaltumvielu`,
-    meals.some((m) => m.source === 'photo') ? 'no foto' : items.length > 2 ? `${items.length} ${plural(items.length, 'ieraksts', 'ieraksti')}` : null,
+    tr(`${Math.round(totals.proteinG)} g protein`, `${Math.round(totals.proteinG)} g olbaltumvielu`),
+    meals.some((m) => m.source === 'photo')
+      ? tr('from a photo', 'no foto')
+      : items.length > 2
+        ? `${items.length} ${plural(items.length, tr('item', 'ieraksts'), tr('items', 'ieraksti'))}`
+        : null,
   ]
     .filter(Boolean)
     .join(' · ');
@@ -152,14 +157,14 @@ function MealCard({ type: t, meals, date }: { type: MealType; meals: Meal[]; dat
     <Card
       style={styles.meal}
       onPress={() => router.push({ pathname: '/meal/[id]', params: { id: first.id, date } })}
-      accessibilityLabel={`${MEAL_LABEL[t]}, ${totals.kcal} kcal`}>
+      accessibilityLabel={`${mealLabel(t, getLang())}, ${totals.kcal} kcal`}>
       <View style={styles.mealHead}>
-        <Text style={type.section}>{MEAL_LABEL[t]}</Text>
+        <Text style={type.section}>{mealLabel(t, getLang())}</Text>
         <Text style={styles.mealKcal}>{formatNumber(totals.kcal)} kcal</Text>
       </View>
       <View style={{ flexDirection: 'row', gap: 12, alignItems: 'center' }}>
         {photo && !photo.startsWith('data:') ? (
-          <Image source={{ uri: photo }} style={styles.tile} accessibilityLabel="Maltītes foto" />
+          <Image source={{ uri: photo }} style={styles.tile} accessibilityLabel={tr('Meal photo', 'Maltītes foto')} />
         ) : (
           <View style={[styles.tile, { backgroundColor: TILE[t].bg }]}>
             <Icon name="nutrition" color={TILE[t].ink} size={28} />
@@ -180,14 +185,14 @@ function EmptyMeal({ type: t, canAdd }: { type: MealType; canAdd: boolean }) {
   return (
     <View style={styles.empty}>
       <View>
-        <Text style={type.section}>{MEAL_LABEL[t]}</Text>
-        <Text style={type.secondary}>{canAdd ? 'Vēl nav pievienotas' : 'Nav pievienotas'}</Text>
+        <Text style={type.section}>{mealLabel(t, getLang())}</Text>
+        <Text style={type.secondary}>{canAdd ? tr('Nothing added yet', 'Vēl nav pievienotas') : tr('Nothing added', 'Nav pievienotas')}</Text>
       </View>
       {canAdd && (
         <Pressable
           onPress={() => router.push('/nutrition/camera')}
           accessibilityRole="button"
-          accessibilityLabel={`Pievienot: ${MEAL_LABEL[t]}`}
+          accessibilityLabel={tr(`Add: ${mealLabel(t, getLang())}`, `Pievienot: ${mealLabel(t, getLang())}`)}
           style={styles.emptyAdd}>
           <Icon name="plus" color={colors.accentText} />
         </Pressable>

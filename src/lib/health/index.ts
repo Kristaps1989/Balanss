@@ -1,4 +1,5 @@
-import type { HealthConnector } from './types';
+import { tr } from '../lang';
+import { NO_DATA, type HealthConnector } from './types';
 
 export * from './types';
 
@@ -8,6 +9,9 @@ export const health: HealthConnector = {
   availability: async () => 'unsupported',
   connect: async () => false,
   sync: async () => false,
+  hasAccess: async () => false,
+  check: async () => NO_DATA,
+  openInstall: () => undefined,
   openSettings: () => undefined,
-  diagnostics: async () => 'Diagnostika nav pieejama šajā ierīcē.',
+  diagnostics: async () => tr('Diagnostics are not available on this device.', 'Diagnostika nav pieejama šajā ierīcē.'),
 };

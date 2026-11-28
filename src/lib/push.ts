@@ -6,6 +6,8 @@ import { Platform } from 'react-native';
 
 import { api } from '@/api';
 
+import { tr } from './lang';
+
 /**
  * Push reminders are scheduled by the backend (sleep window, water, meals)
  * and delivered through the Expo push service (FCM on Android, APNs on iOS).
@@ -34,7 +36,7 @@ export async function registerForPush(): Promise<boolean> {
   if (!pushAvailable || !Device.isDevice) return false;
   if (Platform.OS === 'android') {
     await Notifications.setNotificationChannelAsync('reminders', {
-      name: 'Atgādinājumi',
+      name: tr('Reminders', 'Atgādinājumi'),
       importance: Notifications.AndroidImportance.DEFAULT,
     });
   }

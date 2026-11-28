@@ -16,21 +16,27 @@ import { ProgressRing } from '@/components/ProgressRing';
 import { Screen } from '@/components/Screen';
 import { ErrorState, Loading } from '@/components/States';
 import { duration, formatNumber, greeting, itemList, litres, longDate, syncedAgo, timeOf } from '@/lib/format';
+import { getLang, loc, tr } from '@/lib/i18n';
 import { GLASS_ML, useAddWater } from '@/lib/mutations';
 import { useHealthRefresh } from '@/lib/services';
 import { useToday } from '@/lib/today';
-import { MEAL_LABEL } from '@shared/nutrition';
+import { mealLabel } from '@shared/nutrition';
 import { colors, fonts, hit, radius, space, themed, type } from '@/theme';
 
 /** The tone the tips are written in, as the user knows it from "Es → Tonis". */
-const TONE_TITLE: Record<ToneStyle, string> = {
-  plan: 'plāns un skaitļi',
-  novelty: 'dažādība un jaunais',
-  gentle: 'maigi, bez spiediena',
-  neutral: 'neitrāls',
+const TONE_TITLE: Record<ToneStyle, { en: string; lv: string }> = {
+  plan: { en: 'plan and numbers', lv: 'plāns un skaitļi' },
+  novelty: { en: 'variety and new things', lv: 'dažādība un jaunais' },
+  gentle: { en: 'gentle, no pressure', lv: 'maigi, bez spiediena' },
+  neutral: { en: 'neutral', lv: 'neitrāls' },
 };
 
-const SOURCE_LABEL = { apple_health: 'Apple Health', health_connect: 'Health Connect', manual: 'ievadīts manuāli' } as const;
+const SOURCE_LABEL = {
+  apple_health: { en: 'Apple Health', lv: 'Apple Health' },
+  health_connect: { en: 'Health Connect', lv: 'Health Connect' },
+  phone: { en: 'this phone', lv: 'šī tālruņa' },
+  manual: { en: 'entered manually', lv: 'ievadīts manuāli' },
+} as const;
 
 /**
  * Šodiena: one question answered at a glance — how is today going?
@@ -86,7 +92,10 @@ function HomeContent({ date, me, day, refreshing, onRefresh }: { date: string; m
       </View>
 
       <Text style={styles.week} testID="week-logged">
-        Šonedēļ maltītes pierakstītas {day.week.loggedDays} no {day.week.days} dienām
+        {tr(
+          `Meals logged on ${day.week.loggedDays} of ${day.week.days} days this week`,
+          `Šonedēļ maltītes pierakstītas ${day.week.loggedDays} no ${day.week.days} dienām`,
+        )}
       </Text>
 
       <SyncLine me={me} source={day.movement.source} />
@@ -101,7 +110,7 @@ function TodayCard({ day, focus }: { day: Day; focus: TipFocus | null }) {
   const left = Math.round(n.kcal.target - n.kcal.value);
   const care = day.care.active;
   const hero = care || left < 0 ? formatNumber(n.kcal.value) : formatNumber(left);
-  const heroCaption = care ? 'Šodien apēsts' : left < 0 ? 'kcal šodien' : 'kcal vēl šodien';
+  const heroCaption = care ? tr('Eaten today', 'Šodien apēsts') : left < 0 ? tr('kcal today', 'kcal šodien') : tr('kcal left today', 'kcal vēl šodien');
   return (
     <View style={styles.today}>
       <ProgressRing size={232} stroke={7} progress={n.kcal.value / n.kcal.target} color={colors.kcal} trackColor={colors.kcalTrack} animate>
@@ -111,13 +120,15 @@ function TodayCard({ day, focus }: { day: Day; focus: TipFocus | null }) {
         <Text style={styles.heroCaption}>{heroCaption}</Text>
       </ProgressRing>
       <Text style={styles.eaten} testID="kcal-line">
-        {care ? 'Galvenais — regulāras maltītes un pietiekami daudz atpūtas.' : `${formatNumber(n.kcal.value)} no ${formatNumber(n.kcal.target)} kcal`}
+        {care
+          ? tr('What matters most: regular meals and plenty of rest.', 'Galvenais — regulāras maltītes un pietiekami daudz atpūtas.')
+          : tr(`${formatNumber(n.kcal.value)} of ${formatNumber(n.kcal.target)} kcal`, `${formatNumber(n.kcal.value)} no ${formatNumber(n.kcal.target)} kcal`)}
       </Text>
       {/* Fibre and calcium live on Uzturs; the day view keeps the three macros. */}
       <View style={styles.macros}>
-        <Macro label="Olbaltumvielas" short="Olbaltumv." p={n.proteinG} color={colors.protein} track={colors.proteinTrack} focused={focus === 'protein'} />
-        <Macro label="Ogļhidrāti" p={n.carbsG} color={colors.carbs} track={colors.carbsTrack} />
-        <Macro label="Tauki" p={n.fatG} color={colors.fat} track={colors.fatTrack} />
+        <Macro label={tr('Protein', 'Olbaltumvielas')} short={tr('Protein', 'Olbaltumv.')} p={n.proteinG} color={colors.protein} track={colors.proteinTrack} focused={focus === 'protein'} />
+        <Macro label={tr('Carbs', 'Ogļhidrāti')} p={n.carbsG} color={colors.carbs} track={colors.carbsTrack} />
+        <Macro label={tr('Fat', 'Tauki')} p={n.fatG} color={colors.fat} track={colors.fatTrack} />
       </View>
     </View>
   );
@@ -126,7 +137,7 @@ function TodayCard({ day, focus }: { day: Day; focus: TipFocus | null }) {
 function Macro({ label, short, p, color, track, focused }: { label: string; short?: string; p: Progress; color: string; track: string; focused?: boolean }) {
   const value = `${formatNumber(Math.round(p.value))} / ${formatNumber(p.target)} g`;
   return (
-    <View style={styles.macro} accessible accessibilityLabel={`${label}: ${value}${focused ? ', šodienas fokuss' : ''}`}>
+    <View style={styles.macro} accessible accessibilityLabel={`${label}: ${value}${focused ? tr(", today's focus", ', šodienas fokuss') : ''}`}>
       <Text style={[styles.macroLabel, focused && styles.macroLabelFocus]} numberOfLines={1}>
         {short ?? label}
       </Text>
@@ -154,7 +165,7 @@ function TipCard({ date, tip, pending, tone }: { date: string; tip: Tip | null |
     return (
       <View style={[styles.tip, { minHeight: 120, justifyContent: 'center' }]}>
         <TipTitle tone={tone} />
-        <Text style={styles.tipBody}>Gatavoju šodienas fokusu…</Text>
+        <Text style={styles.tipBody}>{tr("Preparing today's focus…", 'Gatavoju šodienas fokusu…')}</Text>
       </View>
     );
   }
@@ -165,13 +176,13 @@ function TipCard({ date, tip, pending, tone }: { date: string; tip: Tip | null |
   const action =
     t.angle === 'water'
       ? {
-          label: `Pievienot ${GLASS_ML} ml`,
+          label: tr(`Add ${GLASS_ML} ml`, `Pievienot ${GLASS_ML} ml`),
           run: () => {
             water.mutate(GLASS_ML);
             accept.mutate(t.id);
           },
         }
-      : { label: 'Labi, pamēģināšu', run: () => accept.mutate(t.id) };
+      : { label: tr("OK, I'll try it", 'Labi, pamēģināšu'), run: () => accept.mutate(t.id) };
   return (
     <View style={styles.tip} testID="tip-card">
       <TipTitle tone={tone} />
@@ -188,14 +199,14 @@ function TipCard({ date, tip, pending, tone }: { date: string; tip: Tip | null |
         {t.accepted ? (
           <View style={styles.accepted}>
             <Icon name="check" color={colors.onLime} size={18} strokeWidth={2.4} />
-            <Text style={styles.acceptedText}>Pieņemts</Text>
+            <Text style={styles.acceptedText}>{tr('Accepted', 'Pieņemts')}</Text>
           </View>
         ) : (
           <Chip primary label={action.label} onPress={action.run} disabled={accept.isPending} />
         )}
-        <Chip label={next.isPending ? 'Meklēju…' : 'Cits ieteikums'} onPress={() => next.mutate()} disabled={next.isPending} />
+        <Chip label={next.isPending ? tr('Looking…', 'Meklēju…') : tr('Another tip', 'Cits ieteikums')} onPress={() => next.mutate()} disabled={next.isPending} />
         {(t.angle === 'protein' || t.angle === 'fibre' || t.angle === 'meals') && (
-          <Chip label="Kas ir mājās?" onPress={() => router.push({ pathname: '/pantry', params: { date } })} testID="tip-pantry" />
+          <Chip label={tr("What's at home?", 'Kas ir mājās?')} onPress={() => router.push({ pathname: '/pantry', params: { date } })} testID="tip-pantry" />
         )}
       </View>
       <View style={styles.tipFoot}>
@@ -204,7 +215,7 @@ function TipCard({ date, tip, pending, tone }: { date: string; tip: Tip | null |
         </View>
         <IconButton
           icon="dots"
-          label="Ziņot par ieteikumu"
+          label={tr('Report this tip', 'Ziņot par ieteikumu')}
           color={colors.limeDeep}
           size={20}
           onPress={() => router.push({ pathname: '/tip-report', params: { id: t.id, date } })}
@@ -220,10 +231,10 @@ function TipTitle({ tone }: { tone: ToneStyle }) {
     <View style={styles.tipHead}>
       <View style={styles.tipTitle}>
         <Icon name="bulb" color={colors.onLime} size={18} />
-        <Text style={styles.tipTitleText}>Šodienas fokuss</Text>
+        <Text style={styles.tipTitleText}>{tr("Today's focus", 'Šodienas fokuss')}</Text>
       </View>
       <Pressable onPress={() => router.push('/me/tone')} accessibilityRole="link" hitSlop={10} testID="tip-tone">
-        <Text style={styles.toneLabel}>Tavā stilā: {TONE_TITLE[tone]}</Text>
+        <Text style={styles.toneLabel}>{tr(`In your style: ${loc(TONE_TITLE[tone])}`, `Tavā stilā: ${loc(TONE_TITLE[tone])}`)}</Text>
       </Pressable>
     </View>
   );
@@ -248,11 +259,13 @@ function Chip({ label, primary, onPress, disabled, testID }: { label: string; pr
 function MealsSection({ meals }: { meals: Meal[] }) {
   return (
     <View style={{ gap: 10 }}>
-      <SectionHeader title="Šodienas maltītes" link="Visas" href="/nutrition" />
+      <SectionHeader title={tr("Today's meals", 'Šodienas maltītes')} link={tr('All', 'Visas')} href="/nutrition" />
       {meals.length === 0 ? (
         <Card style={styles.emptyMeals}>
-          <Text style={type.secondary}>Vēl nav nevienas maltītes. Nofotografē pirmo — tas aizņem dažas sekundes.</Text>
-          <Button label="Foto" icon="camera" size="md" variant="accent" onPress={() => router.push('/nutrition/camera')} style={{ alignSelf: 'flex-start', paddingHorizontal: 24 }} />
+          <Text style={type.secondary}>
+            {tr('No meals yet. Take a photo of the first one — it only takes a few seconds.', 'Vēl nav nevienas maltītes. Nofotografē pirmo — tas aizņem dažas sekundes.')}
+          </Text>
+          <Button label={tr('Photo', 'Foto')} icon="camera" size="md" variant="accent" onPress={() => router.push('/nutrition/camera')} style={{ alignSelf: 'flex-start', paddingHorizontal: 24 }} />
         </Card>
       ) : (
         <Card style={styles.list}>
@@ -274,10 +287,10 @@ function MealRow({ meal }: { meal: Meal }) {
     <Pressable
       onPress={() => router.push({ pathname: '/meal/[id]', params: { id: meal.id, date: meal.date } })}
       accessibilityRole="button"
-      accessibilityLabel={`${MEAL_LABEL[meal.type]}, ${meal.totals.kcal} kcal`}
+      accessibilityLabel={`${mealLabel(meal.type, getLang())}, ${meal.totals.kcal} kcal`}
       style={({ pressed }) => [styles.row, pressed && { opacity: 0.8 }]}>
       {photo ? (
-        <Image source={{ uri: photo }} style={styles.thumb} accessibilityLabel="Maltītes foto" />
+        <Image source={{ uri: photo }} style={styles.thumb} accessibilityLabel={tr('Meal photo', 'Maltītes foto')} />
       ) : (
         <View style={[styles.thumb, styles.thumbEmpty]}>
           <Icon name="nutrition" color={colors.accentDeep} size={22} />
@@ -288,7 +301,7 @@ function MealRow({ meal }: { meal: Meal }) {
           {itemList(meal.items.map((i) => i.name))}
         </Text>
         <Text style={styles.rowMeta}>
-          {MEAL_LABEL[meal.type]} · {timeOf(meal.eatenAt)}
+          {mealLabel(meal.type, getLang())} · {timeOf(meal.eatenAt)}
         </Text>
       </View>
       <Text style={styles.rowValue}>{formatNumber(meal.totals.kcal)} kcal</Text>
@@ -307,7 +320,7 @@ function RowsCard({ date, day, focus }: { date: string; day: Day; focus: TipFocu
       <Tile
         icon="drop"
         color={colors.water}
-        title="Ūdens"
+        title={tr('Water', 'Ūdens')}
         value={litres(w.value)}
         valueTestID="water-total"
         sub={`+ ${GLASS_ML} ml`}
@@ -315,30 +328,30 @@ function RowsCard({ date, day, focus }: { date: string; day: Day; focus: TipFocu
         focused={focus === 'water'}
         onPress={() => water.mutate(GLASS_ML)}
         role="button"
-        label={`Ūdens: ${litres(w.value)} no ${litres(w.target)}. Pievienot ${GLASS_ML} ml`}
+        label={tr(`Water: ${litres(w.value)} of ${litres(w.target)}. Add ${GLASS_ML} ml`, `Ūdens: ${litres(w.value)} no ${litres(w.target)}. Pievienot ${GLASS_ML} ml`)}
         testID="water-add"
       />
       <Tile
         icon="movement"
         color={colors.steps}
-        title="Soļi"
+        title={tr('Steps', 'Soļi')}
         value={formatNumber(steps.value)}
-        sub={`no ${formatNumber(steps.target)}`}
+        sub={tr(`of ${formatNumber(steps.target)}`, `no ${formatNumber(steps.target)}`)}
         focused={focus === 'steps'}
         onPress={() => router.navigate('/movement')}
         role="link"
-        label={`Soļi: ${formatNumber(steps.value)} no ${formatNumber(steps.target)}`}
+        label={tr(`Steps: ${formatNumber(steps.value)} of ${formatNumber(steps.target)}`, `Soļi: ${formatNumber(steps.value)} no ${formatNumber(steps.target)}`)}
       />
       <Tile
         icon="sleep"
         color={colors.sleepRem}
-        title="Miegs"
+        title={tr('Sleep', 'Miegs')}
         value={day.sleep ? duration(day.sleep.totalMin) : '—'}
-        sub={day.sleep ? 'šonakt' : 'vēl nav datu'}
+        sub={day.sleep ? tr('last night', 'šonakt') : tr('no data yet', 'vēl nav datu')}
         focused={focus === 'sleep'}
         onPress={() => router.navigate('/sleep')}
         role="link"
-        label={day.sleep ? `Miegs: ${duration(day.sleep.totalMin)}` : 'Miegs: vēl nav datu'}
+        label={day.sleep ? tr(`Sleep: ${duration(day.sleep.totalMin)}`, `Miegs: ${duration(day.sleep.totalMin)}`) : tr('Sleep: no data yet', 'Miegs: vēl nav datu')}
       />
     </View>
   );
@@ -428,17 +441,17 @@ function SummaryRow({ date, pro }: { date: string; pro: boolean }) {
     <Pressable
       onPress={() => router.push(pro ? '/summary' : '/me/pro')}
       accessibilityRole="button"
-      accessibilityLabel={pro ? 'Nedēļas kopsavilkums' : 'Nedēļas AI kopsavilkums, Pro'}
+      accessibilityLabel={pro ? tr('Weekly summary', 'Nedēļas kopsavilkums') : tr('Weekly AI summary, Pro', 'Nedēļas AI kopsavilkums, Pro')}
       style={({ pressed }) => [styles.row, pressed && { opacity: 0.8 }]}>
       <RowIcon icon="trend" color={colors.accentDeep} />
       <View style={{ flex: 1, gap: 2 }}>
-        <Text style={styles.rowTitle}>Nedēļas kopsavilkums</Text>
+        <Text style={styles.rowTitle}>{tr('Weekly summary', 'Nedēļas kopsavilkums')}</Text>
         {pro ? (
           <Text style={styles.rowMeta} testID="summary-headline" numberOfLines={2}>
-            {summary.data?.headline ?? (summary.isError ? 'Kopsavilkums vēl gatavojas' : 'Analizēju tavu nedēļu…')}
+            {summary.data?.headline ?? (summary.isError ? tr('The summary is still being prepared', 'Kopsavilkums vēl gatavojas') : tr('Looking at your week…', 'Analizēju tavu nedēļu…'))}
           </Text>
         ) : (
-          <Text style={styles.rowMeta}>Kas strādā un viens mazs nākamais solis</Text>
+          <Text style={styles.rowMeta}>{tr('What is working and one small next step', 'Kas strādā un viens mazs nākamais solis')}</Text>
         )}
       </View>
       {pro ? <Icon name="chevron" color={colors.caption} size={20} /> : <Text style={styles.proBadge}>PRO</Text>}
@@ -452,13 +465,13 @@ function LeisureRow() {
     <Pressable
       onPress={() => router.push('/leisure')}
       accessibilityRole="button"
-      accessibilityLabel="Brīvais laiks: filma, grāmata vai pasākums"
+      accessibilityLabel={tr('Free time: a film, a book or an event', 'Brīvais laiks: filma, grāmata vai pasākums')}
       testID="leisure-card"
       style={({ pressed }) => [styles.row, pressed && { opacity: 0.8 }]}>
       <RowIcon icon="star" color={colors.accentDeep} />
       <View style={{ flex: 1, gap: 2 }}>
-        <Text style={styles.rowTitle}>Brīvais laiks</Text>
-        <Text style={styles.rowMeta}>Filma, grāmata vai pasākums tavā pilsētā</Text>
+        <Text style={styles.rowTitle}>{tr('Free time', 'Brīvais laiks')}</Text>
+        <Text style={styles.rowMeta}>{tr('A film, a book or an event in your city', 'Filma, grāmata vai pasākums tavā pilsētā')}</Text>
       </View>
       <Icon name="chevron" color={colors.caption} size={20} />
     </Pressable>
@@ -480,20 +493,21 @@ function WeeklyQuestionCard({ date }: { date: string }) {
       <View style={styles.sectionHead}>
         <View style={styles.tipTitle}>
           <Icon name="chat" color={colors.accentDeep} size={18} />
-          <Text style={styles.cardKicker}>Nedēļas jautājums</Text>
+          <Text style={styles.cardKicker}>{tr('Question of the week', 'Nedēļas jautājums')}</Text>
         </View>
-        <Text style={type.caption}>1 reizi nedēļā</Text>
+        <Text style={type.caption}>{tr('Once a week', '1 reizi nedēļā')}</Text>
       </View>
       {picked ? (
         <View style={{ gap: 8 }}>
           <Text style={type.secondary}>
-            Tava atbilde: <Text style={{ fontFamily: fonts.bodyBold, color: colors.ink }}>{picked.label}</Text>
+            {tr('Your answer: ', 'Tava atbilde: ')}
+            <Text style={{ fontFamily: fonts.bodyBold, color: colors.ink }}>{picked.label}</Text>
           </Text>
           <Text style={styles.reply}>{picked.reply}</Text>
         </View>
       ) : (
         <View style={{ gap: 12 }}>
-          {q.basedOn && <Text style={styles.basedOn}>Pamanīju: {q.basedOn}</Text>}
+          {q.basedOn && <Text style={styles.basedOn}>{tr(`I noticed: ${q.basedOn}`, `Pamanīju: ${q.basedOn}`)}</Text>}
           <Text style={styles.question}>{q.question}</Text>
           <View style={styles.options}>
             {q.options.map((o, i) => (
@@ -508,7 +522,7 @@ function WeeklyQuestionCard({ date }: { date: string }) {
               </Pressable>
             ))}
           </View>
-          <Text style={type.caption}>Nav obligāti — vari arī izlaist.</Text>
+          <Text style={type.caption}>{tr('Optional — feel free to leave it.', 'Nav obligāti — vari arī izlaist.')}</Text>
         </View>
       )}
     </Card>
@@ -517,12 +531,12 @@ function WeeklyQuestionCard({ date }: { date: string }) {
 
 function SyncLine({ me, source }: { me: Me; source: Day['movement']['source'] }) {
   if (!source || source === 'manual') return null;
-  const ago = me.devices.lastSyncAt ? ` · sinhronizēts ${syncedAgo(me.devices.lastSyncAt)}` : '';
+  const ago = me.devices.lastSyncAt ? tr(` · synced ${syncedAgo(me.devices.lastSyncAt)}`, ` · sinhronizēts ${syncedAgo(me.devices.lastSyncAt)}`) : '';
   return (
     <View style={styles.sync} testID="sync-line">
       <View style={[styles.dot, { backgroundColor: colors.accent }]} />
       <Text style={type.caption}>
-        Dati no {SOURCE_LABEL[source]}
+        {tr(`Data from ${loc(SOURCE_LABEL[source])}`, `Dati no ${loc(SOURCE_LABEL[source])}`)}
         {me.devices.devices.length ? ` · ${me.devices.devices.join(', ')}` : ''}
         {ago}
       </Text>

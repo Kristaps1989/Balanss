@@ -4,6 +4,7 @@ import { afterAll, beforeAll, beforeEach, describe, expect, it } from 'vitest';
 import type { AuthTokens } from '../../shared/api';
 import { loadConfig } from '../src/config';
 import { magicLinks, refreshTokens } from '../src/db/schema';
+import { magicLinkCopy } from '../src/services/email';
 import { authed, db, loginByEmail, makeApp, resetDb, type TestContext } from './helpers';
 
 let ctx: TestContext;
@@ -36,6 +37,52 @@ describe('magic link', () => {
     const rows = await db.select().from(magicLinks);
     expect(rows[0]!.email).toBe('anna@example.lv');
     expect(rows[0]!.tokenHash).not.toBe(body.devToken);
+  });
+
+  it('writes the e-mail in the language of the app (Latvian when the app does not say)', async () => {
+    await post('/v1/auth/magic-link', { email: 'old-app@example.lv' });
+    const lvMail = ctx.email.sent.at(-1)!;
+    expect(lvMail.lang).toBe('lv');
+    const lv = magicLinkCopy(lvMail);
+    expect(lv.subject).toBe('Tava pieslēgšanās saite — ZestWell');
+    expect(lv.text).toContain('Lai pieslēgtos ZestWell, atver šo saiti telefonā, kurā ir lietotne:');
+    expect(lv.html).toContain('<html lang="lv">');
+    expect(lv.html).toContain('>Pieslēgties</a>');
+
+    await ctx.app.inject({ method: 'POST', url: '/v1/auth/magic-link', payload: { email: 'new-app@example.com' }, headers: { 'accept-language': 'en' } });
+    const enMail = ctx.email.sent.at(-1)!;
+    expect(enMail).toMatchObject({ to: 'new-app@example.com', lang: 'en' });
+    const en = magicLinkCopy(enMail);
+    expect(en.subject).toBe('Your sign-in link — ZestWell');
+    expect(en.text).toContain('To sign in to ZestWell, open this link on the phone that has the app:');
+    expect(en.text).toContain(enMail.webLink);
+    expect(en.text).toContain('The link works for 15 minutes and can be used once.');
+    expect(en.html).toContain('<html lang="en">');
+    expect(en.html).toContain('>Sign in</a>');
+    expect(en.html).toContain(`href="${enMail.webLink}"`);
+    for (const copy of [en, lv]) expect(`${copy.subject} ${copy.text} ${copy.html}`).not.toMatch(/balanss(?!:\/\/)/i); // the old working name is never shown
+    expect(`${en.subject} ${en.text} ${en.html.replace(/<style>.*?<\/style>/s, '')}`).not.toMatch(/[āčēģīķļņšūž]/i);
+
+    await ctx.app.inject({ method: 'POST', url: '/v1/auth/magic-link', payload: { email: 'lv-app@example.lv' }, headers: { 'accept-language': 'lv-LV,lv;q=0.9,en;q=0.8' } });
+    expect(ctx.email.sent.at(-1)!.lang).toBe('lv');
+  });
+
+  it('the "open the app" page follows the browser language, English by default', async () => {
+    const { devToken } = (await post('/v1/auth/magic-link', { email: 'page@example.lv' })).json();
+    const open = (lang?: string) => ctx.app.inject({ method: 'GET', url: `/auth/open?token=${devToken}`, headers: lang ? { 'accept-language': lang } : {} });
+    const en = await open();
+    expect(en.body).toContain('<html lang="en">');
+    expect(en.body).toContain('Tap the button to open the app and sign in.');
+    expect(en.body).toContain('>Open ZestWell</a>');
+    expect((await open('de-DE,de;q=0.9')).body).toContain('<html lang="en">');
+    const lv = await open('lv-LV,lv;q=0.9,en;q=0.8');
+    expect(lv.body).toContain('<html lang="lv">');
+    expect(lv.body).toContain('>Atvērt ZestWell</a>');
+    expect(lv.body).toContain(`intent://auth?token=${devToken}#Intent;scheme=balanss;package=lv.balanss.app;end`);
+    const bad = await ctx.app.inject({ method: 'GET', url: '/auth/open?token=x', headers: { 'accept-language': 'en-GB' } });
+    expect(bad.statusCode).toBe(400);
+    expect(bad.body).toContain('This link is not valid');
+    expect((await ctx.app.inject({ method: 'GET', url: '/auth/open?token=x', headers: { 'accept-language': 'lv' } })).body).toContain('Saite nav derīga');
   });
 
   it('logs in, creates the user with defaults once, and is single use', async () => {

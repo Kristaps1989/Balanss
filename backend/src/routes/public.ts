@@ -35,7 +35,9 @@ export const publicRoutes: FastifyPluginAsync = async (app) => {
     if (!userId) throw new AppError(410, 'export_unavailable', 'The export link is invalid, expired or already used');
     const data = await collectExport(db, userId, now);
     if (!data) throw new AppError(410, 'export_unavailable', 'The account no longer exists');
-    const filename = `zestwell-dati-${now.toISOString().slice(0, 10)}.json`;
+    // The file name follows the user's language ("data" / "dati").
+    const [owner] = await db.select({ lang: users.lang }).from(users).where(eq(users.id, userId));
+    const filename = `zestwell-${owner?.lang === 'en' ? 'data' : 'dati'}-${now.toISOString().slice(0, 10)}.json`;
     return reply
       .header('Content-Type', 'application/json; charset=utf-8')
       .header('Content-Disposition', `attachment; filename="${filename}"`)

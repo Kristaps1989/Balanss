@@ -1,4 +1,5 @@
 import type { FindingKind, FoodPreferences, MealType, Progress, Sex, SleepWindow, ToneStyle, WeeklyQuestionOption } from '../../../shared/api';
+import type { Lang } from '../../../shared/i18n';
 import type { ToneModifiers } from '../../../shared/personality';
 import type { AnalysisFinding } from './analysis';
 
@@ -23,6 +24,8 @@ export const EMPTY_HISTORY: ToneHistory = { weeklyAnswers: [], tipFeedback: [] }
  */
 export interface ToneInput {
   date: string;
+  /** Language the copy is written in (the user's app language). */
+  lang: Lang;
   sex: Sex;
   tone: ToneStyle;
   modifiers: ToneModifiers;
@@ -56,6 +59,7 @@ export interface ToneInput {
 }
 
 export interface TrendsInput {
+  lang: Lang;
   tone: ToneStyle;
   modifiers: ToneModifiers;
   sex: Sex;

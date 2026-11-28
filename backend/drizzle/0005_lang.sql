@@ -1,0 +1,1 @@
+ALTER TABLE "users" ADD COLUMN "lang" text DEFAULT 'lv' NOT NULL;

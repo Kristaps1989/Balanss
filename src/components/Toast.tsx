@@ -3,6 +3,7 @@ import { Platform, StyleSheet, Text, View } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { create } from 'zustand';
 
+import { tr } from '@/lib/i18n';
 import { colors, fonts, themed } from '@/theme';
 
 import { Icon } from './Icon';
@@ -32,8 +33,8 @@ async function tick() {
   }
 }
 
-/** Acknowledge a logged entry: a short "Pierakstīts" and a haptic. No confetti, no streaks. */
-export function confirmLogged(message = 'Pierakstīts') {
+/** Acknowledge a logged entry: a short "Logged" / "Pierakstīts" and a haptic. No confetti, no streaks. */
+export function confirmLogged(message = tr('Logged', 'Pierakstīts')) {
   useToast.getState().show(message);
   void tick();
 }

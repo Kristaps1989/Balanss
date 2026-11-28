@@ -9,7 +9,10 @@
 
 // ---------------------------------------------------------------- basics
 
-export type HealthSource = 'apple_health' | 'health_connect' | 'manual';
+import type { Lang } from './i18n';
+
+/** 'phone': steps counted by the phone's own sensor, for people without a watch (no sleep or heart rate). */
+export type HealthSource = 'apple_health' | 'health_connect' | 'phone' | 'manual';
 export type TraitLevel = 'low' | 'medium' | 'high';
 export type Trait = 'openness' | 'conscientiousness' | 'extraversion' | 'agreeableness' | 'emotionalStability';
 export type PersonalityLevels = Record<Trait, TraitLevel>;
@@ -102,6 +105,8 @@ export interface Targets {
   waterMl: number;
   steps: number;
   sleepMin: number;
+  /** Active energy to burn in a day (kcal above resting); older stored targets may lack it (see withDefaults). */
+  activeKcal: number;
 }
 
 export interface Personality {
@@ -157,6 +162,8 @@ export interface CareStatus {
 export interface Me {
   id: string;
   email: string;
+  /** Language the server writes in for this account (follows the app's Accept-Language). */
+  lang: Lang;
   profile: Profile;
   targets: Targets;
   preferences: FoodPreferences;
@@ -314,6 +321,8 @@ export interface FoodItemDraft {
   alternatives: FoodAlternative[];
   /** Optional unit description, e.g. "2 gab.", "1 šķēle". */
   portionLabel?: string | null;
+  /** Text entry only: the meal the user named for this food ("Breakfast: 2 eggs"); absent when they named none. */
+  meal?: MealType | null;
 }
 
 export interface MealItem {
@@ -374,11 +383,13 @@ export interface AnalyzeMealResponse {
 
 /** POST /meals/parse-text */
 export interface ParseTextRequest {
+  /** Up to PARSE_TEXT_MAX characters; may be a whole day with the meals named. */
   text: string;
 }
 export interface ParseTextResponse {
   items: FoodItemDraft[];
 }
+export const PARSE_TEXT_MAX = 1000;
 
 /** GET /foods/barcode/:ean */
 export interface BarcodeResponse {
@@ -476,7 +487,8 @@ export interface CreateActivityRequest {
 
 /** GET /health/movement?days=7&date=YYYY-MM-DD */
 export interface MovementOverview {
-  today: { steps: Progress; activeKcal: number };
+  /** `activeKcalTarget`: how much active energy the day's plan counts on. */
+  today: { steps: Progress; activeKcal: number; activeKcalTarget: number };
   days: { date: string; steps: number }[];
   restingHr: { today: number | null; series: (number | null)[] };
   hrv: { today: number | null; series: (number | null)[] };
@@ -513,7 +525,7 @@ export interface Day {
   meals: Meal[];
   /** Days with at least one logged meal in the 7 days ending today: a neutral fact, never a streak. */
   week: { loggedDays: number; days: number };
-  movement: { steps: Progress; activeKcal: number; restingHr: number | null; hrvMs: number | null; source: HealthSource | null };
+  movement: { steps: Progress; activeKcal: number; activeKcalTarget: number; restingHr: number | null; hrvMs: number | null; source: HealthSource | null };
   sleep: (SleepNight & { window: SleepWindow | null }) | null;
   tip: Tip | null;
   care: CareStatus;
