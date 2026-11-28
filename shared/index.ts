@@ -5,3 +5,4 @@ export * from './personality';
 export * from './sleep';
 export * from './targets';
 export * from './safety';
+export * from './i18n';

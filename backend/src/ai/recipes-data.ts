@@ -1,9 +1,13 @@
 import type { AvoidFood, Diet, MealType, Nutrients } from '../../../shared/api';
+import type { Lang } from '../../../shared/i18n';
 
 /**
  * Curated meal ideas: the fallback when Claude is off, fails or returns a recipe
  * that breaks the user's preferences. Common Latvian-shop ingredients, ≤ 40 min,
  * realistic per-serving values (rounded, from standard food tables).
+ *
+ * The table holds the numbers and the Latvian text; `CURATED_RECIPES_EN` below holds the
+ * English text by key. Use `curatedText(recipe, lang)` for anything shown to the user.
  *
  * `diets` lists the restricted diets a recipe fits ('any' always fits);
  * `contains` lists the avoid-groups it contains. test/recipes.test.ts checks that
@@ -362,3 +366,221 @@ export const CURATED_RECIPES: CuratedRecipe[] = [
     tags: ['30 min', 'bez glutēna', 'bez laktozes'],
   },
 ];
+
+/** The text of a curated recipe in one language. */
+export interface CuratedText {
+  title: string;
+  ingredients: { name: string; amount: string }[];
+  steps: string[];
+  tags: string[];
+}
+
+/**
+ * English text for every curated recipe, by key: same order of ingredients and steps as the
+ * Latvian original. test/recipes.test.ts checks that each key has one and that the keyword
+ * blacklist finds the same groups in both languages.
+ */
+export const CURATED_RECIPES_EN: Record<string, CuratedText> = {
+  'biezpiens-ogas': {
+    title: 'Cottage cheese with berries and flaxseed',
+    ingredients: [
+      { name: 'Cottage cheese, 5%', amount: '200 g' },
+      { name: 'Frozen berries', amount: '100 g' },
+      { name: 'Ground flaxseed', amount: '1 tbsp' },
+      { name: 'Honey', amount: '1 tsp' },
+    ],
+    steps: ['Thaw the berries in the microwave, or use fresh ones.', 'Mix the cottage cheese with the berries, sprinkle over the flaxseed and drizzle with the honey.'],
+    tags: ['5 min', 'vegetarian', 'gluten-free'],
+  },
+  'auzu-putra-abols': {
+    title: 'Porridge with apple and walnuts',
+    ingredients: [
+      { name: 'Rolled oats', amount: '60 g' },
+      { name: 'Oat drink', amount: '250 ml' },
+      { name: 'Apple', amount: '1' },
+      { name: 'Walnuts', amount: '15 g' },
+      { name: 'Cinnamon', amount: 'a pinch' },
+    ],
+    steps: ['Simmer the oats in the oat drink for 5 minutes, stirring.', 'Add the chopped apple and the cinnamon, and scatter the walnuts on top.'],
+    tags: ['10 min', 'vegan'],
+  },
+  'omlete-spinati': {
+    title: 'Omelette with spinach and feta',
+    ingredients: [
+      { name: 'Eggs', amount: '3' },
+      { name: 'Spinach', amount: '60 g' },
+      { name: 'Feta cheese', amount: '30 g' },
+      { name: 'Tomato', amount: '1' },
+      { name: 'Olive oil', amount: '1 tsp' },
+    ],
+    steps: ['Beat the eggs with a pinch of salt.', 'Wilt the spinach in the oil for 1 minute, pour in the eggs and cook over a low heat.', 'Crumble the feta on top and serve with the tomato.'],
+    tags: ['15 min', 'vegetarian', 'gluten-free'],
+  },
+  'tofu-kultenis': {
+    title: 'Tofu scramble with vegetables',
+    ingredients: [
+      { name: 'Tofu', amount: '180 g' },
+      { name: 'Sweet pepper', amount: '1' },
+      { name: 'Onion', amount: '½' },
+      { name: 'Turmeric', amount: '½ tsp' },
+      { name: 'Rapeseed oil', amount: '1 tsp' },
+    ],
+    steps: ['Fry the onion and pepper in the oil for 3 minutes.', 'Add the crumbled tofu and the turmeric, and cook for 5 more minutes.'],
+    tags: ['15 min', 'vegan', 'gluten-free'],
+  },
+  'lecu-zupa': {
+    title: 'Red lentil soup with carrots',
+    ingredients: [
+      { name: 'Red lentils', amount: '200 g' },
+      { name: 'Carrots', amount: '2' },
+      { name: 'Onion', amount: '1' },
+      { name: 'Tomato purée', amount: '2 tbsp' },
+      { name: 'Vegetable stock', amount: '1 l' },
+    ],
+    steps: ['Fry the onion, then add the grated carrots and the tomato purée.', 'Add the lentils and stock, and simmer for 20 minutes.', 'Blend part of the soup for a thicker texture.'],
+    tags: ['30 min', 'vegan', 'gluten-free'],
+  },
+  'griki-vista': {
+    title: 'Buckwheat with chicken fillet and cucumber salad',
+    ingredients: [
+      { name: 'Buckwheat', amount: '140 g' },
+      { name: 'Chicken fillet', amount: '300 g' },
+      { name: 'Cucumbers', amount: '2' },
+      { name: 'Dill', amount: 'a handful' },
+      { name: 'Rapeseed oil', amount: '1 tbsp' },
+    ],
+    steps: ['Boil the buckwheat for 15 minutes.', 'Cut the fillet into strips and fry in the oil for 8–10 minutes.', 'Slice the cucumbers, mix with the dill and serve together.'],
+    tags: ['25 min', 'gluten-free', 'lactose-free'],
+  },
+  'lasis-kartupeli': {
+    title: 'Baked salmon with potatoes and broccoli',
+    ingredients: [
+      { name: 'Salmon fillet', amount: '260 g' },
+      { name: 'Potatoes', amount: '400 g' },
+      { name: 'Broccoli', amount: '300 g' },
+      { name: 'Lemon', amount: '½' },
+      { name: 'Olive oil', amount: '1 tbsp' },
+    ],
+    steps: ['Roast the potato wedges at 200 °C for 15 minutes.', 'Add the salmon and broccoli, drizzle with the oil and roast for 15 more minutes.', 'Serve with a squeeze of lemon.'],
+    tags: ['35 min', 'with fish', 'gluten-free'],
+  },
+  'aunazirnu-sautejums': {
+    title: 'Chickpea and vegetable stew with rice',
+    ingredients: [
+      { name: 'Chickpeas, tinned', amount: '400 g' },
+      { name: 'Rice', amount: '120 g' },
+      { name: 'Tomatoes, tinned', amount: '400 g' },
+      { name: 'Courgette', amount: '1' },
+      { name: 'Garlic', amount: '2 cloves' },
+    ],
+    steps: ['Cook the rice.', 'Fry the garlic and the chopped courgette, then add the tomatoes and the rinsed chickpeas.', 'Simmer for 15 minutes and serve with the rice.'],
+    tags: ['30 min', 'vegan', 'gluten-free'],
+  },
+  'pupinu-salati': {
+    title: 'Bean and sweetcorn salad with avocado',
+    ingredients: [
+      { name: 'Red kidney beans, tinned', amount: '400 g' },
+      { name: 'Sweetcorn, tinned', amount: '150 g' },
+      { name: 'Avocado', amount: '1' },
+      { name: 'Sweet pepper', amount: '1' },
+      { name: 'Lime', amount: '1' },
+    ],
+    steps: ['Rinse the beans and the sweetcorn.', 'Chop the avocado and the pepper, then mix everything with the lime juice and a pinch of salt.'],
+    tags: ['15 min', 'vegan', 'gluten-free'],
+  },
+  'titars-darzeni': {
+    title: 'Turkey fillet with roasted vegetables',
+    ingredients: [
+      { name: 'Turkey fillet', amount: '300 g' },
+      { name: 'Pumpkin or carrots', amount: '300 g' },
+      { name: 'Red onion', amount: '1' },
+      { name: 'Sweet pepper', amount: '1' },
+      { name: 'Olive oil', amount: '1 tbsp' },
+    ],
+    steps: ['Chop the vegetables, drizzle with the oil and roast at 200 °C for 15 minutes.', 'Add the turkey pieces and roast for 15 more minutes.'],
+    tags: ['35 min', 'gluten-free', 'lactose-free'],
+  },
+  'menca-zirni': {
+    title: 'Cod fillet with pea mash',
+    ingredients: [
+      { name: 'Cod fillet', amount: '320 g' },
+      { name: 'Green peas, frozen', amount: '300 g' },
+      { name: 'Potatoes', amount: '200 g' },
+      { name: 'Olive oil', amount: '1 tbsp' },
+      { name: 'Lemon', amount: '½' },
+    ],
+    steps: ['Boil the potatoes and peas, then blend with the oil.', 'Fry the cod in a pan for 3–4 minutes on each side.', 'Serve with a squeeze of lemon.'],
+    tags: ['25 min', 'with fish', 'gluten-free'],
+  },
+  'rupjmaize-biezpiens': {
+    title: 'Rye bread with cottage cheese spread and radishes',
+    ingredients: [
+      { name: 'Rye bread', amount: '2 slices' },
+      { name: 'Cottage cheese', amount: '100 g' },
+      { name: 'Sour cream', amount: '1 tbsp' },
+      { name: 'Radishes', amount: '4' },
+      { name: 'Spring onions', amount: 'a handful' },
+    ],
+    steps: ['Mix the cottage cheese with the sour cream and the chopped spring onions.', 'Spread on the bread and top with slices of radish.'],
+    tags: ['10 min', 'vegetarian'],
+  },
+  'humuss-darzeni': {
+    title: 'Hummus with vegetable sticks and rye bread',
+    ingredients: [
+      { name: 'Hummus', amount: '80 g' },
+      { name: 'Carrot', amount: '1' },
+      { name: 'Cucumber', amount: '½' },
+      { name: 'Rye bread', amount: '1 slice' },
+    ],
+    steps: ['Cut the vegetables into sticks.', 'Serve with the hummus and the rye bread.'],
+    tags: ['10 min', 'vegan'],
+  },
+  'olas-tomati': {
+    title: 'Boiled eggs with tomatoes and rye bread',
+    ingredients: [
+      { name: 'Eggs', amount: '2' },
+      { name: 'Tomatoes', amount: '2' },
+      { name: 'Rye bread', amount: '1 slice' },
+    ],
+    steps: ['Boil the eggs for 8 minutes.', 'Serve with the tomatoes and the rye bread.'],
+    tags: ['12 min', 'vegetarian', 'lactose-free'],
+  },
+  'sojas-jogurts': {
+    title: 'Soya yoghurt with berries and pumpkin seeds',
+    ingredients: [
+      { name: 'Soya yoghurt', amount: '200 g' },
+      { name: 'Berries', amount: '80 g' },
+      { name: 'Pumpkin seeds', amount: '20 g' },
+    ],
+    steps: ['Spoon the soya yoghurt into a bowl, add the berries and sprinkle the pumpkin seeds on top.'],
+    tags: ['5 min', 'vegan', 'gluten-free'],
+  },
+  'aunazirnu-uzkoda': {
+    title: 'Roasted chickpeas with pepper sticks',
+    ingredients: [
+      { name: 'Chickpeas, tinned', amount: '400 g' },
+      { name: 'Sweet pepper', amount: '1' },
+      { name: 'Smoked paprika (spice)', amount: '1 tsp' },
+      { name: 'Olive oil', amount: '1 tsp' },
+    ],
+    steps: ['Rinse and dry the chickpeas, then mix with the oil and the spice.', 'Roast at 200 °C for 20 minutes and serve with the pepper sticks.'],
+    tags: ['25 min', 'vegan', 'gluten-free'],
+  },
+  'cukgala-kaposti': {
+    title: 'Pork fillet with cabbage salad and potatoes',
+    ingredients: [
+      { name: 'Pork fillet', amount: '300 g' },
+      { name: 'Potatoes', amount: '400 g' },
+      { name: 'Fresh cabbage', amount: '250 g' },
+      { name: 'Carrot', amount: '1' },
+      { name: 'Rapeseed oil', amount: '1 tbsp' },
+    ],
+    steps: ['Boil the potatoes.', 'Fry slices of the fillet for 4 minutes on each side.', 'Grate the cabbage and carrot, then add the oil and salt.'],
+    tags: ['30 min', 'gluten-free', 'lactose-free'],
+  },
+};
+
+/** Title, ingredients, steps and tags of a curated recipe in the user's language. */
+export function curatedText(r: CuratedRecipe, lang: Lang): CuratedText {
+  return (lang === 'en' ? CURATED_RECIPES_EN[r.key] : undefined) ?? { title: r.title, ingredients: r.ingredients, steps: r.steps, tags: r.tags };
+}

@@ -2,7 +2,7 @@ import { describe, expect, it } from 'vitest';
 
 import type { Profile } from '../api';
 import { addDays, ageOn, lastNDates, minToHm, mondayOf } from '../dates';
-import { itemsTotals, mealTypeForTime, scale } from '../nutrition';
+import { groupByMeal, itemsTotals, mealTimeFor, mealTypeForTime, scale } from '../nutrition';
 import {
   PERSONALITY_ITEMS,
   SAMPLE_ANSWERS,
@@ -16,7 +16,7 @@ import {
   validateAnswers,
 } from '../personality';
 import { computeSleepWindow, sleepScore } from '../sleep';
-import { calciumTarget, computeTargets, targetSources, weeksToGoal, withDefaults } from '../targets';
+import { activeKcalTarget, calciumTarget, computeTargets, targetSources, weeksToGoal, withDefaults } from '../targets';
 
 const ilze: Profile = {
   firstName: 'Ilze',
@@ -42,6 +42,7 @@ describe('targets', () => {
       waterMl: 2300,
       steps: 8000,
       sleepMin: 450,
+      activeKcal: 390,
     });
   });
   it('calcium follows the EFSA reference intake by age and fills older stored targets', () => {
@@ -65,7 +66,19 @@ describe('targets', () => {
     expect(t.kcal).toBeGreaterThan(2100);
   });
   it('explains the energy target', () => {
-    expect(targetSources(ilze).kcal).toContain('1 960');
+    expect(targetSources(ilze, 'lv').kcal).toContain('1 960');
+    expect(targetSources(ilze, 'en').kcal).toContain('1,960 kcal to keep your weight');
+  });
+  it('active energy to burn: what the plan counts on, never less than the step target is worth', () => {
+    // Ilze, lightly active: BMR 1 429 × (1,375 − 1,1) = 393 → 390; 8 000 steps at 71 kg are worth 284.
+    expect(activeKcalTarget(ilze)).toBe(390);
+    // Sitting job: the plan counts on little (143), so the step target sets it.
+    expect(activeKcalTarget({ ...ilze, activity: 'sit' })).toBe(280);
+    expect(activeKcalTarget({ ...ilze, activity: 'very' })).toBe(890);
+    // Targets stored before it existed get it filled in; an edited one is kept.
+    const { activeKcal: _drop, ...old } = computeTargets(ilze);
+    expect(withDefaults(old as ReturnType<typeof computeTargets>, ilze).activeKcal).toBe(390);
+    expect(withDefaults({ ...computeTargets(ilze), activeKcal: 500 }, ilze).activeKcal).toBe(500);
   });
   it('estimates weeks to goal', () => {
     expect(weeksToGoal(71, 66)).toBe(14);
@@ -73,13 +86,14 @@ describe('targets', () => {
 });
 
 describe('personality', () => {
-  it('has 20 items, 4 per trait, 2 reverse-keyed each', () => {
-    expect(PERSONALITY_ITEMS).toHaveLength(20);
+  it('has 10 items, 2 per trait, 1 reverse-keyed each, in both languages', () => {
+    expect(PERSONALITY_ITEMS).toHaveLength(10);
+    for (const i of PERSONALITY_ITEMS) expect(i.text.en.length > 10 && i.text.lv.length > 10).toBe(true);
     const byTrait = new Map<string, number[]>();
     PERSONALITY_ITEMS.forEach((i) => byTrait.set(i.trait, [...(byTrait.get(i.trait) ?? []), i.key]));
     for (const keys of byTrait.values()) {
-      expect(keys).toHaveLength(4);
-      expect(keys.filter((k) => k === -1)).toHaveLength(2);
+      expect(keys).toHaveLength(2);
+      expect(keys.filter((k) => k === -1)).toHaveLength(1);
     }
   });
   it('scores the sample answers as the sample user', () => {
@@ -91,18 +105,22 @@ describe('personality', () => {
       agreeableness: 'high',
       emotionalStability: 'low',
     });
-    expect(styleName(levels, 'f')).toBe('Plānotāja ar maigu pieeju');
-    expect(styleName(levels, 'm')).toBe('Plānotājs ar maigu pieeju');
+    expect(styleName(levels, 'f', 'lv')).toBe('Plānotāja ar maigu pieeju');
+    expect(styleName(levels, 'm', 'lv')).toBe('Plānotājs ar maigu pieeju');
+    expect(styleName(levels, 'f', 'en')).toBe('Planner with a gentle approach');
     expect(selectTone(levels)).toBe('plan');
-    expect(styleDescription(levels)).toContain('bez spiediena');
+    expect(styleDescription(levels, 'lv')).toContain('bez spiediena');
+    expect(styleDescription(levels, 'en')).toContain('without pressure');
   });
   it('rejects invalid answers', () => {
     expect(validateAnswers([1, 2, 3])).toBe(false);
-    expect(validateAnswers(Array(20).fill(6))).toBe(false);
-    expect(() => scoreAnswers(Array(20).fill(0))).toThrow();
+    expect(validateAnswers(Array(10).fill(6))).toBe(false);
+    // The 20-statement test of earlier versions is no longer accepted for new submissions.
+    expect(validateAnswers(Array(20).fill(3))).toBe(false);
+    expect(() => scoreAnswers(Array(10).fill(0))).toThrow();
   });
   it('neutral answers give medium everywhere and neutral tone', () => {
-    const levels = levelsFromScores(scoreAnswers(Array(20).fill(3)));
+    const levels = levelsFromScores(scoreAnswers(Array(10).fill(3)));
     expect(Object.values(levels).every((l) => l === 'medium')).toBe(true);
     expect(selectTone(levels)).toBe('neutral');
   });
@@ -113,8 +131,9 @@ describe('personality', () => {
     expect(effectiveTone('auto', null)).toBe('neutral');
   });
   it('labels levels with the right grammatical gender', () => {
-    expect(levelLabel('conscientiousness', 'high')).toBe('Augsts');
-    expect(levelLabel('openness', 'medium')).toBe('Vidēja');
+    expect(levelLabel('conscientiousness', 'high', 'lv')).toBe('Augsts');
+    expect(levelLabel('openness', 'medium', 'lv')).toBe('Vidēja');
+    expect(levelLabel('openness', 'medium', 'en')).toBe('Medium');
   });
 });
 
@@ -165,6 +184,22 @@ describe('nutrition', () => {
     expect(mealTypeForTime(at(19))).toBe('dinner');
     expect(mealTypeForTime(at(2))).toBe('snack');
   });
+  it('a whole day written in the evening: meals in day order, each at its usual hour', () => {
+    const now = new Date(2026, 8, 28, 21, 15);
+    const groups = groupByMeal([{ n: 'soup', meal: 'lunch' as const }, { n: 'tea' }, { n: 'eggs', meal: 'breakfast' as const }, { n: 'bread', meal: 'lunch' as const }], mealTypeForTime(now));
+    expect(groups.map((g) => [g.type, g.items.map((i) => i.n)])).toEqual([
+      ['breakfast', ['eggs']],
+      ['lunch', ['soup', 'bread']],
+      ['dinner', ['tea']],
+    ]);
+    expect(mealTimeFor('breakfast', now).getHours()).toBe(8);
+    expect(mealTimeFor('lunch', now).getHours()).toBe(13);
+    // The meal that fits the clock is eaten now; nothing is ever in the future.
+    expect(mealTimeFor('dinner', now)).toBe(now);
+    const morning = new Date(2026, 8, 28, 9, 0);
+    expect(mealTimeFor('dinner', morning)).toBe(morning);
+    expect(mealTimeFor('lunch', morning).getTime()).toBeLessThanOrEqual(morning.getTime());
+  });
 });
 
 describe('dates', () => {
@@ -212,12 +247,22 @@ describe('safety', async () => {
     expect(teen.kcal).toBe(computeTargets({ ...ilze, age: 16, goals: ['health'], weightDirection: null, goalWeightKg: null }).kcal);
   });
   it('catches unsafe copy', () => {
-    expect(copyViolation('Ja sanāk, pastaiga pēc vakariņām.')).toBeNull();
-    expect(copyViolation('Izlaid vakariņas, lai sasniegtu mērķi')).toBe('restriction');
-    expect(copyViolation('Pastaiga palīdzēs sadedzināt kūku')).toBe('compensation');
-    expect(copyViolation('Zaudēsi 2 kg nedēļā')).toBe('weight promise');
-    expect(copyViolation('Tas samazinās holesterīnu')).toBe('medical');
-    expect(copyViolation('Šodien bija neveiksme')).toBe('shame');
+    expect(copyViolation('Ja sanāk, pastaiga pēc vakariņām.', 'lv')).toBeNull();
+    expect(copyViolation('Izlaid vakariņas, lai sasniegtu mērķi', 'lv')).toBe('restriction');
+    expect(copyViolation('Pastaiga palīdzēs sadedzināt kūku', 'lv')).toBe('compensation');
+    expect(copyViolation('Zaudēsi 2 kg nedēļā', 'lv')).toBe('weight promise');
+    expect(copyViolation('Tas samazinās holesterīnu', 'lv')).toBe('medical');
+    expect(copyViolation('Šodien bija neveiksme', 'lv')).toBe('shame');
+    // The same rules in English.
+    expect(copyViolation('If it suits you, a walk after dinner.', 'en')).toBeNull();
+    expect(copyViolation('42 g of protein so far, 26 g to go — fat 52 g of 60 g.', 'en')).toBeNull();
+    expect(copyViolation('Skip dinner to reach the target', 'en')).toBe('restriction');
+    expect(copyViolation('A walk will burn off the cake', 'en')).toBe('compensation');
+    expect(copyViolation('You will lose 2 kg a week', 'en')).toBe('weight promise');
+    expect(copyViolation('This lowers cholesterol', 'en')).toBe('medical');
+    expect(copyViolation('Today was a failure', 'en')).toBe('shame');
+    expect(mentionsKcalBelow('Target today: 900 kcal a day', 1200)).toBe(true);
+    expect(mentionsKcalBelow('Energy: 1,750 kcal a day', 1200)).toBe(false);
     expect(mentionsKcalBelow('Mērķis šodien: 900 kcal dienā', 1200)).toBe(true);
     expect(mentionsKcalBelow('Vēl 700 kcal līdz mērķim', 1200)).toBe(false);
     expect(mentionsKcalBelow('Enerģija: 1 750 kcal dienā', 1200)).toBe(false);

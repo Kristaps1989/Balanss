@@ -81,7 +81,7 @@ describe('overviews for the seeded sample user', () => {
 
   it('GET /health/movement', async () => {
     const m = (await call({ method: 'GET', url: `/v1/health/movement?days=7&date=${TODAY}` })).json() as MovementOverview;
-    expect(m.today).toEqual({ steps: { value: 6430, target: 8000 }, activeKcal: 310 });
+    expect(m.today).toEqual({ steps: { value: 6430, target: 8000 }, activeKcal: 310, activeKcalTarget: 390 });
     expect(m.days.map((d) => d.steps)).toEqual([7820, 9140, 5600, 8310, 7050, 10220, 6430]);
     expect(m.restingHr).toEqual({ today: 61, series: [63, 62, 62, 60, 61, 62, 61] });
     expect(m.hrv).toEqual({ today: 42, series: [38, 41, 40, 44, 39, 43, 42] });
@@ -106,5 +106,33 @@ describe('overviews for the seeded sample user', () => {
     expect(other.json()).toMatchObject({ name: 'Aktivitāte', kcal: 40 });
     const m = (await call({ method: 'GET', url: `/v1/health/movement?date=${TODAY}` })).json() as MovementOverview;
     expect(m.workouts.map((w) => w.name)).toContain('Peldēšana');
+  });
+});
+
+describe('steps counted by the phone (no watch)', () => {
+  it('POST /health/sync with source "phone" stores the days and marks the account as counting with the phone', async () => {
+    const email = 'phone-steps@piemers.lv';
+    const phone = authed(ctx.app, (await loginByEmail(ctx.app, email)).accessToken);
+    const res = await phone({
+      method: 'POST',
+      url: '/v1/health/sync',
+      payload: {
+        source: 'phone',
+        devices: ['Galaxy A14'],
+        days: [{ date: TODAY, steps: 3120, activeKcal: 109, restingHr: null, hrvMs: null }],
+        nights: [],
+        workouts: [],
+      },
+    });
+    expect(res.statusCode).toBe(200);
+    const me = (await phone({ method: 'GET', url: '/v1/me' })).json();
+    expect(me.devices).toMatchObject({ source: 'phone', connected: true, devices: ['Galaxy A14'] });
+    const m = (await phone({ method: 'GET', url: `/v1/health/movement?days=7&date=${TODAY}` })).json();
+    expect(m.today.steps.value).toBe(3120);
+    expect(m.today.activeKcal).toBe(109);
+    expect(m.source).toBe('phone');
+    // Switching it off again from the app.
+    const off = (await phone({ method: 'PUT', url: '/v1/me/devices', payload: { connected: false, source: null } })).json();
+    expect(off.devices).toMatchObject({ source: null, connected: false });
   });
 });

@@ -1,9 +1,12 @@
-import { eq } from 'drizzle-orm';
+import { and, eq } from 'drizzle-orm';
 import { afterAll, beforeAll, beforeEach, describe, expect, it } from 'vitest';
 
-import type { Tip, WeeklyQuestion } from '../../shared/api';
-import { tips } from '../src/db/schema';
+import type { NutritionStats, Tip, WeeklyQuestion } from '../../shared/api';
+import { addDays, mondayOf } from '../../shared/dates';
+import { insights, tips, users, weeklyQuestions } from '../src/db/schema';
+import { localNow, zonedTime } from '../src/lib/time';
 import { ILZE_EMAIL, seedIlze } from '../src/seed-data';
+import { clearGeneratedCopy } from '../src/services/copy';
 import { authed, db, loginByEmail, makeApp, resetDb, type TestContext } from './helpers';
 
 const SUNDAY = '2026-09-27';
@@ -84,5 +87,102 @@ describe('weekly question', () => {
     const answered = await call({ method: 'POST', url: `/v1/weekly-question/${q.id}/answer`, payload: { optionIndex: 2 } });
     expect(answered.json()).toMatchObject({ id: q.id, answerIndex: 2 });
     expect((await call({ method: 'POST', url: `/v1/weekly-question/${q.id}/answer`, payload: { optionIndex: 4 } })).statusCode).toBe(400);
+  });
+});
+
+describe('language of the copy', () => {
+  /** Requests as the app sends them: the language rides on Accept-Language. */
+  const as = (lang: string) => (opts: Parameters<typeof call>[0]) => call({ ...opts, headers: { 'accept-language': lang } });
+  const LATVIAN_LETTERS = /[āčēģīķļņšūž]/i;
+  const langOf = async () => (await db.select({ lang: users.lang }).from(users).where(eq(users.email, ILZE_EMAIL)))[0]!.lang;
+
+  it('an English app gets English copy; switching to Latvian rewrites it the same day', async () => {
+    // The switch clears the copy of the real "today", so the sample day is seeded there.
+    const today = localNow('Europe/Riga').date;
+    await resetDb();
+    await seedIlze(db, today);
+    call = authed(ctx.app, (await loginByEmail(ctx.app, ILZE_EMAIL)).accessToken);
+    expect(await langOf()).toBe('lv'); // no header yet: an app from before English existed
+
+    const en = (await as('en-GB,en;q=0.9')({ method: 'GET', url: '/v1/tips/today' })).json() as Tip;
+    expect(await langOf()).toBe('en');
+    expect(en).toMatchObject({ date: today, tone: 'plan', aiGenerated: false });
+    expect(en.body).toMatch(/^Protein \d+ g so far, \d+ g to go\. Plan from what you often eat: .+ for dinner\./);
+    expect(en.body).not.toMatch(/jau ir|vakariņās|Plāns/);
+    expect(((await as('en')({ method: 'GET', url: '/v1/tips/today' })).json() as Tip).id).toBe(en.id);
+    const enStats = (await as('en')({ method: 'GET', url: '/v1/stats/nutrition?days=7' })).json() as NutritionStats;
+    expect(enStats.insight).toMatch(/^[\d,]+ kcal on average against a target of 1,750\. Protein averages \d+ g of 110 g/);
+
+    const lv = (await as('lv-LV,lv;q=0.9,en;q=0.8')({ method: 'GET', url: '/v1/tips/today' })).json() as Tip;
+    expect(await langOf()).toBe('lv');
+    expect(lv.id).not.toBe(en.id);
+    expect(lv.body).toMatch(/^Olbaltumvielas \d+ g jau ir, vēl \d+ g\. Plāns no tā, ko ēd bieži: .+ vakariņās\./);
+    expect(await db.select().from(tips).where(eq(tips.date, today))).toHaveLength(1);
+    const lvStats = (await as('lv')({ method: 'GET', url: '/v1/stats/nutrition?days=7' })).json() as NutritionStats;
+    expect(lvStats.insight).toMatch(/^Vidēji [\d ]+ kcal pret mērķi 1 750\. Olbaltumvielas vidēji/);
+
+    // A request without the header leaves the language (and the tip) alone.
+    expect(((await call({ method: 'GET', url: '/v1/tips/today' })).json() as Tip).id).toBe(lv.id);
+    expect(await langOf()).toBe('lv');
+  });
+
+  it('the weekly question follows the language until it is answered', async () => {
+    const today = localNow('Europe/Riga').date;
+    await resetDb();
+    await seedIlze(db, today);
+    call = authed(ctx.app, (await loginByEmail(ctx.app, ILZE_EMAIL)).accessToken);
+    // Asked for the Sunday of the current week, so the question is generated whatever weekday the test runs on.
+    const url = `/v1/weekly-question?date=${addDays(mondayOf(today), 6)}`;
+
+    const en = (await as('en')({ method: 'GET', url })).json() as WeeklyQuestion;
+    expect(en.options).toHaveLength(4);
+    expect(en.options[3]!.label).toBe('Hard to say');
+    expect(`${en.question} ${en.options.map((o) => `${o.label} ${o.reply}`).join(' ')} ${en.basedOn ?? ''}`).not.toMatch(LATVIAN_LETTERS);
+
+    const lv = (await as('lv')({ method: 'GET', url })).json() as WeeklyQuestion;
+    expect(lv.id).not.toBe(en.id);
+    expect(lv.options[3]!.label).toBe('Grūti pateikt');
+
+    // Once answered it is the user's record: it stays as it was written.
+    await as('lv')({ method: 'POST', url: `/v1/weekly-question/${lv.id}/answer`, payload: { optionIndex: 0 } });
+    const kept = (await as('en')({ method: 'GET', url })).json() as WeeklyQuestion;
+    expect(kept).toMatchObject({ id: lv.id, answerIndex: 0, question: lv.question });
+  });
+
+  it('clearGeneratedCopy drops only what can be written again', async () => {
+    const now = zonedTime(SUNDAY, '12:00', 'Europe/Riga');
+    const [user] = await db.select({ id: users.id }).from(users).where(eq(users.email, ILZE_EMAIL));
+    const userId = user!.id;
+    const tip = (body: string, date: string, flags: Partial<typeof tips.$inferInsert> = {}) => ({ userId, date, tone: 'plan', body, ...flags });
+    await db.insert(tips).values([
+      tip('open today', SUNDAY),
+      tip('dismissed today', SUNDAY, { dismissed: true }),
+      tip('open yesterday', '2026-09-26'),
+      tip('accepted today', SUNDAY, { accepted: true }),
+      tip('reported today', SUNDAY, { hidden: true, reportReason: 'not_relevant', reportedAt: now }),
+      tip('open last week', '2026-09-20'),
+    ]);
+    const question = (await call({ method: 'GET', url: `/v1/weekly-question?date=${SUNDAY}` })).json() as WeeklyQuestion;
+    await call({ method: 'GET', url: `/v1/stats/nutrition?days=7&date=${SUNDAY}` });
+    expect(await db.select().from(insights).where(eq(insights.userId, userId))).toHaveLength(1);
+
+    const before = await db.select({ body: tips.body }).from(tips).where(eq(tips.userId, userId));
+
+    await clearGeneratedCopy(db, userId, now);
+    const left = (await db.select({ body: tips.body }).from(tips).where(eq(tips.userId, userId))).map((t) => t.body);
+    // Gone: today's and yesterday's tips that were not acted on. Everything older (seed history included) stays.
+    expect(before.map((t) => t.body).filter((b) => !left.includes(b)).sort()).toEqual(['dismissed today', 'open today', 'open yesterday']);
+    expect(left).toEqual(expect.arrayContaining(['accepted today', 'open last week', 'reported today']));
+    expect(await db.select().from(insights).where(eq(insights.userId, userId))).toHaveLength(0);
+    // This week's unanswered question is gone; last week's answered one (seed data) stays.
+    const questions = await db.select().from(weeklyQuestions).where(eq(weeklyQuestions.userId, userId));
+    expect(questions.map((q) => [q.week, q.answerIndex])).toEqual([['2026-09-14', 1]]);
+    expect(questions.some((q) => q.id === question.id)).toBe(false);
+
+    // An answered question of this week survives the next switch.
+    const again = (await call({ method: 'GET', url: `/v1/weekly-question?date=${SUNDAY}` })).json() as WeeklyQuestion;
+    await call({ method: 'POST', url: `/v1/weekly-question/${again.id}/answer`, payload: { optionIndex: 1 } });
+    await clearGeneratedCopy(db, userId, now);
+    expect(await db.select().from(weeklyQuestions).where(and(eq(weeklyQuestions.userId, userId), eq(weeklyQuestions.id, again.id)))).toHaveLength(1);
   });
 });

@@ -11,13 +11,30 @@ import { BackButton, IconButton, StepHeader } from '@/components/Header';
 import { Screen } from '@/components/Screen';
 import { Loading } from '@/components/States';
 import { TraitBars } from '@/components/TraitBars';
-import { LIKERT_LABELS, PERSONALITY_ITEMS } from '@shared/personality';
+import { plural } from '@/lib/format';
+import { getLang, loc, tr } from '@/lib/i18n';
+import { likertLabels, PERSONALITY_ITEMS } from '@shared/personality';
 import { colors, fonts, radius, type, themed } from '@/theme';
 
 const EXAMPLES = themed(() => [
-  { trait: 'Ja tev patīk jaunais', bg: colors.noticeSoft, fg: colors.notice, say: 'Ko jaunu šonedēļ izmēģināji? Ideja: lēcu zupa ar ciedru riekstiem.' },
-  { trait: 'Ja tev patīk plāns', bg: colors.sleepSoft, fg: colors.sleepInk, say: 'Olbaltumvielas: 68 g jau ir, vēl 42 g. Plāns: biezpiens brokastīs (+18 g).' },
-  { trait: 'Ja viegli satraucies', bg: colors.moveSoft, fg: colors.moveDeep, say: 'Miegs bija īsāks, tas ir normāli. Šodien — bez spiediena.' },
+  {
+    trait: { en: 'If you like new things', lv: 'Ja tev patīk jaunais' },
+    bg: colors.noticeSoft,
+    fg: colors.notice,
+    say: { en: 'What new thing did you try this week? An idea: lentil soup with pine nuts.', lv: 'Ko jaunu šonedēļ izmēģināji? Ideja: lēcu zupa ar ciedru riekstiem.' },
+  },
+  {
+    trait: { en: 'If you like a plan', lv: 'Ja tev patīk plāns' },
+    bg: colors.sleepSoft,
+    fg: colors.sleepInk,
+    say: { en: 'Protein: 68 g so far, 42 g to go. Plan: cottage cheese at breakfast (+18 g).', lv: 'Olbaltumvielas: 68 g jau ir, vēl 42 g. Plāns: biezpiens brokastīs (+18 g).' },
+  },
+  {
+    trait: { en: 'If you worry easily', lv: 'Ja viegli satraucies' },
+    bg: colors.moveSoft,
+    fg: colors.moveDeep,
+    say: { en: 'Sleep was shorter, and that is normal. Today — no pressure.', lv: 'Miegs bija īsāks, tas ir normāli. Šodien — bez spiediena.' },
+  },
 ]);
 
 /** Hook: finish onboarding and land on Šodiena. */
@@ -30,41 +47,55 @@ export function PersonalityIntro() {
   // Explicit consent for special-category data: the box starts unticked (GDPR art. 9(2)(a), art. 4(11)).
   const [consent, setConsent] = useState(false);
   const finish = useFinishOnboarding();
+  const n = PERSONALITY_ITEMS.length;
+  const statements = `${n} ${plural(n, tr('statement', 'apgalvojums'), tr('statements', 'apgalvojumi'))}`;
   return (
     <Screen
       gap={18}
       testID="personality-intro"
       footer={
         <BottomBar>
-          <Button label="Uzzināt savu stilu" onPress={() => router.push('/personality/test')} disabled={!consent} testID="start-test" />
-          <Button label="Izlaist — pielāgošu vēlāk" variant="ghost" size="md" onPress={() => finish.mutate()} loading={finish.isPending} testID="skip-test" />
+          <Button label={tr('Find out my style', 'Uzzināt savu stilu')} onPress={() => router.push('/personality/test')} disabled={!consent} testID="start-test" />
+          <Button label={tr('Skip — I will set it up later', 'Izlaist — pielāgošu vēlāk')} variant="ghost" size="md" onPress={() => finish.mutate()} loading={finish.isPending} testID="skip-test" />
         </BottomBar>
       }>
       <StepHeader step={5} onBack={() => router.back()} />
       <View style={{ gap: 8 }}>
         <Text style={styles.h1} accessibilityRole="header">
-          Mērķi ir vieglāk sasniegt, ja zini, kāds esi
+          {tr('Goals are easier to reach when you know what you are like', 'Mērķi ir vieglāk sasniegt, ja zini, kāds esi')}
         </Text>
-        <Text style={styles.lead}>2 minūtes, 20 apgalvojumi. Uzzināsi savu stilu, un mēs ieteiksim, atgādināsim un pajautāsim tieši tā, kā tev der.</Text>
+        <Text style={styles.lead}>
+          {tr(
+            `1 minute, ${statements}. You will find out your style, and we will suggest, remind and ask in just the way that suits you.`,
+            `1 minūte, ${statements}. Uzzināsi savu stilu, un mēs ieteiksim, atgādināsim un pajautāsim tieši tā, kā tev der.`,
+          )}
+        </Text>
       </View>
       <View style={{ gap: 10 }}>
-        <Text style={styles.overline}>Piemēram</Text>
+        <Text style={styles.overline}>{tr('For example', 'Piemēram')}</Text>
         {EXAMPLES.map((e) => (
-          <View key={e.trait} style={styles.example}>
+          <View key={e.trait.lv} style={styles.example}>
             <View style={[styles.chip, { backgroundColor: e.bg }]}>
-              <Text style={[styles.chipText, { color: e.fg }]}>{e.trait}</Text>
+              <Text style={[styles.chipText, { color: e.fg }]}>{loc(e.trait)}</Text>
             </View>
-            <Text style={styles.say}>{e.say}</Text>
+            <Text style={styles.say}>{loc(e.say)}</Text>
           </View>
         ))}
       </View>
       <CheckRow
         checked={consent}
         onChange={setConsent}
-        title="Atļauju izmantot rezultātu ieteikumu pielāgošanai"
-        hint="Vari mainīt vai dzēst jebkurā brīdī sadaļā “Es”."
+        title={tr('I allow my result to be used to tailor my tips', 'Atļauju izmantot rezultātu ieteikumu pielāgošanai')}
+        hint={tr('You can change or delete it at any time under “Me”.', 'Vari mainīt vai dzēst jebkurā brīdī sadaļā “Es”.')}
       />
-      {!consent && <Text style={type.secondary}>Bez piekrišanas testa rezultātu nesaglabāsim — ieteikumi būs neitrālā tonī.</Text>}
+      {!consent && (
+        <Text style={type.secondary}>
+          {tr(
+            'Without your consent we will not save the test result — tips will be in a neutral tone.',
+            'Bez piekrišanas testa rezultātu nesaglabāsim — ieteikumi būs neitrālā tonī.',
+          )}
+        </Text>
+      )}
     </Screen>
   );
 }
@@ -92,22 +123,22 @@ export function PersonalityTest({ mode }: { mode: 'onboarding' | 'retest' }) {
   return (
     <SafeAreaView style={styles.test} testID="personality-test">
       <View style={styles.testTop}>
-        {i === 0 ? <BackButton /> : <IconButton icon="back" label="Iepriekšējais apgalvojums" onPress={() => setI(i - 1)} />}
+        {i === 0 ? <BackButton /> : <IconButton icon="back" label={tr('Previous statement', 'Iepriekšējais apgalvojums')} onPress={() => setI(i - 1)} />}
         <View style={styles.track}>
           <View style={[styles.fill, { width: `${((i + 1) / n) * 100}%` }]} />
         </View>
         <Text style={styles.count}>
-          {i + 1} no {n}
+          {tr(`${i + 1} of ${n}`, `${i + 1} no ${n}`)}
         </Text>
       </View>
       <View style={styles.statement}>
-        <Text style={styles.ask}>Cik lielā mērā tas par tevi?</Text>
+        <Text style={styles.ask}>{tr('How much is this like you?', 'Cik lielā mērā tas par tevi?')}</Text>
         <Text style={styles.stText} accessibilityRole="header" testID="statement">
-          {PERSONALITY_ITEMS[i].text}
+          {loc(PERSONALITY_ITEMS[i].text)}
         </Text>
       </View>
-      <View style={{ gap: 8 }} accessibilityRole="radiogroup" accessibilityLabel="Atbilde">
-        {LIKERT_LABELS.map((label, k) => {
+      <View style={{ gap: 8 }} accessibilityRole="radiogroup" accessibilityLabel={tr('Answer', 'Atbilde')}>
+        {likertLabels(getLang()).map((label, k) => {
           const v = k + 1;
           const on = cur === v;
           const size = [22, 18, 14, 18, 22][k];
@@ -138,16 +169,16 @@ export function PersonalityTest({ mode }: { mode: 'onboarding' | 'retest' }) {
       <View style={{ height: 56 }}>
         {cur !== null &&
           (last ? (
-            <Button label="Skatīt rezultātu" onPress={finish} loading={submit.isPending} testID="test-finish" />
+            <Button label={tr('See my result', 'Skatīt rezultātu')} onPress={finish} loading={submit.isPending} testID="test-finish" />
           ) : (
-            <Button label="Tālāk" onPress={() => setI(i + 1)} testID="test-next" />
+            <Button label={tr('Next', 'Tālāk')} onPress={() => setI(i + 1)} testID="test-next" />
           ))}
       </View>
       {submit.isError && (
         <Text style={styles.error}>
           {submit.error instanceof ApiError && submit.error.code === 'retest_locked'
-            ? 'Testu atkārtot varēs vēlāk.'
-            : 'Neizdevās saglabāt. Mēģini vēlreiz.'}
+            ? tr('You can take the test again later.', 'Testu atkārtot varēs vēlāk.')
+            : tr('Could not save. Try again.', 'Neizdevās saglabāt. Mēģini vēlreiz.')}
         </Text>
       )}
     </SafeAreaView>
@@ -164,7 +195,7 @@ export function PersonalityResult({ mode }: { mode: 'onboarding' | 'view' }) {
     return (
       <Screen>
         <BackButton />
-        <Text style={type.h2}>Personības profila nav</Text>
+        <Text style={type.h2}>{tr('No personality profile yet', 'Personības profila nav')}</Text>
       </Screen>
     );
   }
@@ -175,7 +206,7 @@ export function PersonalityResult({ mode }: { mode: 'onboarding' | 'view' }) {
       footer={
         mode === 'onboarding' ? (
           <BottomBar>
-            <Button label="Sākt lietot ZestWell" variant="accent" onPress={() => finish.mutate(undefined, { onSuccess: () => router.replace('/') })} loading={finish.isPending} testID="start-app" />
+            <Button label={tr('Start using ZestWell', 'Sākt lietot ZestWell')} variant="accent" onPress={() => finish.mutate(undefined, { onSuccess: () => router.replace('/') })} loading={finish.isPending} testID="start-app" />
           </BottomBar>
         ) : undefined
       }>
@@ -192,7 +223,7 @@ export function PersonalityResult({ mode }: { mode: 'onboarding' | 'view' }) {
         </View>
       )}
       <View style={{ gap: 6 }}>
-        <Text style={styles.styleLabel}>Tavs stils</Text>
+        <Text style={styles.styleLabel}>{tr('Your style', 'Tavs stils')}</Text>
         <Text style={styles.h1Big} accessibilityRole="header" testID="style-name">
           {p.styleName}
         </Text>
@@ -201,10 +232,15 @@ export function PersonalityResult({ mode }: { mode: 'onboarding' | 'view' }) {
         <TraitBars personality={p} />
       </View>
       <View style={styles.help}>
-        <Text style={styles.helpTitle}>Tā mēs tev palīdzēsim</Text>
+        <Text style={styles.helpTitle}>{tr('How we will help you', 'Tā mēs tev palīdzēsim')}</Text>
         <Text style={styles.helpBody}>{p.styleDescription}</Text>
       </View>
-      <Text style={styles.disclaimer}>Šis nav klīnisks vai diagnostisks tests. Toni vari mainīt vai atgriezt neitrālu jebkurā brīdī sadaļā “Es”.</Text>
+      <Text style={styles.disclaimer}>
+        {tr(
+          'This is not a clinical or diagnostic test. You can change the tone or go back to neutral at any time under “Me”.',
+          'Šis nav klīnisks vai diagnostisks tests. Toni vari mainīt vai atgriezt neitrālu jebkurā brīdī sadaļā “Es”.',
+        )}
+      </Text>
     </Screen>
   );
 }

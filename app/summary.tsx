@@ -10,7 +10,8 @@ import { BackButton } from '@/components/Header';
 import { Icon } from '@/components/Icon';
 import { Screen } from '@/components/Screen';
 import { ErrorState, Loading } from '@/components/States';
-import { duration, formatNumber } from '@/lib/format';
+import { duration, formatNumber, plural } from '@/lib/format';
+import { tr } from '@/lib/i18n';
 import { useToday } from '@/lib/today';
 import { colors, fonts, radius, type, themed } from '@/theme';
 
@@ -29,18 +30,18 @@ export default function Summary() {
     return (
       <Screen>
         {header}
-        <Text style={styles.h1}>Nedēļas kopsavilkums</Text>
-        <Text style={type.secondary}>Pieejams ar ZestWell Pro.</Text>
-        <Button label="Uzzināt par Pro" onPress={() => router.replace('/me/pro')} />
+        <Text style={styles.h1}>{tr('Weekly summary', 'Nedēļas kopsavilkums')}</Text>
+        <Text style={type.secondary}>{tr('Available with ZestWell Pro.', 'Pieejams ar ZestWell Pro.')}</Text>
+        <Button label={tr('Find out about Pro', 'Uzzināt par Pro')} onPress={() => router.replace('/me/pro')} />
       </Screen>
     );
   }
-  if (s.isPending) return <Screen>{header}<Loading label="Analizēju nedēļu…" /></Screen>;
+  if (s.isPending) return <Screen>{header}<Loading label={tr('Looking at your week…', 'Analizēju nedēļu…')} /></Screen>;
   if (s.isError) {
     return s.error instanceof ApiError && s.error.status === 402 ? (
       <Screen>
         {header}
-        <Button label="Uzzināt par Pro" onPress={() => router.replace('/me/pro')} />
+        <Button label={tr('Find out about Pro', 'Uzzināt par Pro')} onPress={() => router.replace('/me/pro')} />
       </Screen>
     ) : (
       <ErrorState onRetry={() => s.refetch()} />
@@ -54,7 +55,7 @@ export default function Summary() {
       {header}
       <View style={{ gap: 6 }}>
         <Text style={styles.over}>
-          Nedēļa · {Number(sd)}.{sm}.–{Number(ed)}.{em}.
+          {tr('Week', 'Nedēļa')} · {Number(sd)}.{sm}.–{Number(ed)}.{em}.
         </Text>
         <Text style={styles.h1} accessibilityRole="header">
           {d.headline}
@@ -62,10 +63,10 @@ export default function Summary() {
       </View>
 
       <View style={styles.stats}>
-        <Stat label="Vidēji kcal" value={formatNumber(d.stats.avgKcal)} />
-        <Stat label="Olbaltumv." value={`${formatNumber(d.stats.avgProteinG)} g`} />
-        {d.stats.avgSteps !== null && <Stat label="Soļi" value={formatNumber(d.stats.avgSteps)} />}
-        {d.stats.avgSleepMin !== null && <Stat label="Miegs" value={duration(d.stats.avgSleepMin)} />}
+        <Stat label={tr('Avg. kcal', 'Vidēji kcal')} value={formatNumber(d.stats.avgKcal)} />
+        <Stat label={tr('Protein', 'Olbaltumv.')} value={`${formatNumber(d.stats.avgProteinG)} g`} />
+        {d.stats.avgSteps !== null && <Stat label={tr('Steps', 'Soļi')} value={formatNumber(d.stats.avgSteps)} />}
+        {d.stats.avgSleepMin !== null && <Stat label={tr('Sleep', 'Miegs')} value={duration(d.stats.avgSleepMin)} />}
       </View>
 
       {d.observations.map((o) => (
@@ -78,7 +79,7 @@ export default function Summary() {
       <View style={styles.suggestion}>
         <View style={styles.row}>
           <Icon name="bulb" color={colors.accentDeep} size={18} />
-          <Text style={styles.sugTitle}>Viens mazs solis nākamnedēļ</Text>
+          <Text style={styles.sugTitle}>{tr('One small step for next week', 'Viens mazs solis nākamnedēļ')}</Text>
         </View>
         <Text style={styles.body}>{d.suggestion}</Text>
       </View>
@@ -86,14 +87,14 @@ export default function Summary() {
       <Card style={styles.card}>
         <View style={styles.row}>
           <Icon name="chat" color={colors.accentDeep} size={18} />
-          <Text style={styles.sugTitle}>Pārdomām</Text>
+          <Text style={styles.sugTitle}>{tr('Something to think about', 'Pārdomām')}</Text>
         </View>
         <Text style={styles.body}>{d.reflection}</Text>
       </Card>
 
       {d.findings.length > 0 && (
         <Card style={styles.card}>
-          <Text style={type.section}>Ko pamanīju datos</Text>
+          <Text style={type.section}>{tr('What I noticed in the data', 'Ko pamanīju datos')}</Text>
           {d.findings.map((f) => (
             <View key={f.kind + f.fact} style={styles.finding}>
               <Icon name={f.polarity === 'positive' ? 'check' : 'target'} color={f.polarity === 'positive' ? colors.moveDeep : colors.accentText} size={18} />
@@ -104,7 +105,12 @@ export default function Summary() {
       )}
 
       <AiLabel ai={d.aiGenerated} />
-      <Text style={type.caption}>Balstīts uz {d.stats.daysLogged} dienām ar ierakstiem. Analīze apraksta paradumus, nevis veselības stāvokli.</Text>
+      <Text style={type.caption}>
+        {tr(
+          `Based on ${d.stats.daysLogged} ${plural(d.stats.daysLogged, 'day', 'days')} with entries. The analysis describes habits, not your state of health.`,
+          `Balstīts uz ${d.stats.daysLogged} dienām ar ierakstiem. Analīze apraksta paradumus, nevis veselības stāvokli.`,
+        )}
+      </Text>
     </Screen>
   );
 }

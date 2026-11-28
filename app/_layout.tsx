@@ -12,6 +12,7 @@ import { ConfirmHost } from '@/components/Confirm';
 import { ErrorState } from '@/components/States';
 import { ToastHost } from '@/components/Toast';
 import { useAppServices } from '@/lib/services';
+import { useActiveLang } from '@/lib/i18n';
 import { useSession } from '@/lib/session';
 import { useActiveTheme } from '@/lib/theme';
 import { appFonts, colors } from '@/theme';
@@ -21,12 +22,13 @@ SplashScreen.preventAutoHideAsync().catch(() => undefined);
 export default function RootLayout() {
   const [fontsLoaded, fontError] = useFonts(appFonts);
   const theme = useActiveTheme();
+  const lang = useActiveLang();
   return (
     <SafeAreaProvider>
       <QueryClientProvider client={queryClient}>
-        {/* A theme switch remounts the tree so every screen re-reads the palette. */}
-        {theme && (
-          <View key={theme} style={{ flex: 1, backgroundColor: colors.bg }}>
+        {/* A theme or language switch remounts the tree so every screen re-reads the palette and the texts. */}
+        {theme && lang && (
+          <View key={`${theme}-${lang}`} style={{ flex: 1, backgroundColor: colors.bg }}>
             <StatusBar style={theme === 'dark' ? 'light' : 'dark'} />
             {fontsLoaded || fontError ? <Gate /> : null}
             <ConfirmHost />

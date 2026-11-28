@@ -1,7 +1,8 @@
 import { StyleSheet, Text, View } from 'react-native';
 
 import type { Personality } from '@/api';
-import { levelLabel, scorePercent, TRAITS, TRAIT_LABEL, TRAIT_LABEL_SHORT } from '@shared/personality';
+import { getLang, tr } from '@/lib/i18n';
+import { levelLabel, scorePercent, TRAITS, traitLabel, traitLabelShort } from '@shared/personality';
 import { colors, fonts, themed } from '@/theme';
 
 /** Five trait bars with low / medium / high labels (prototype: Onb-Result, Me). */
@@ -9,8 +10,8 @@ export function TraitBars({ personality, short }: { personality: Personality; sh
   return (
     <View style={{ gap: 16 }}>
       {TRAITS.map((t) => {
-        const name = short ? TRAIT_LABEL_SHORT[t] : TRAIT_LABEL[t];
-        const level = levelLabel(t, personality.levels[t]);
+        const name = short ? traitLabelShort(t, getLang()) : traitLabel(t, getLang());
+        const level = levelLabel(t, personality.levels[t], getLang());
         const pct = Math.max(6, scorePercent(personality.scores[t]));
         return (
           <View key={t} style={{ gap: 7 }} accessible accessibilityLabel={`${name}: ${level}`}>
@@ -25,9 +26,9 @@ export function TraitBars({ personality, short }: { personality: Personality; sh
         );
       })}
       <View style={styles.scale} importantForAccessibility="no-hide-descendants">
-        <Text style={styles.scaleText}>zems</Text>
-        <Text style={styles.scaleText}>vidējs</Text>
-        <Text style={styles.scaleText}>augsts</Text>
+        <Text style={styles.scaleText}>{tr('low', 'zems')}</Text>
+        <Text style={styles.scaleText}>{tr('medium', 'vidējs')}</Text>
+        <Text style={styles.scaleText}>{tr('high', 'augsts')}</Text>
       </View>
     </View>
   );

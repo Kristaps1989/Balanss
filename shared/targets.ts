@@ -1,4 +1,5 @@
 import type { ActivityLevel, Profile, Sex, Targets } from './api';
+import { formatNumberFor, pick, type Lang } from './i18n';
 import { KCAL_FLOOR, weightLossAllowed } from './safety';
 
 /**
@@ -12,6 +13,11 @@ import { KCAL_FLOOR, weightLossAllowed } from './safety';
  * - Water: EFSA adequate intake (women 2,0 l, men 2,5 l from all sources) + activity.
  * - Calcium: EFSA population reference intake — 1 150 mg (under 18), 1 000 mg (18–24), 950 mg (25+).
  * - Steps: 8 000 (benefit plateaus around there for adults). Sleep: 7 h 30 min.
+ * - Active energy to burn (what a watch reports as "active kcal", above resting): the larger of
+ *   (a) the movement the energy target already counts on — BMR × (activity factor − 1,1), the
+ *   1,1 being rest plus digesting food — and (b) what the step target is worth, about
+ *   0,5 kcal per kg per 1 000 steps. Rounded to 10 kcal. Eating at the target and burning this
+ *   much is what keeps the plan's deficit or surplus real.
  */
 
 const ACTIVITY_FACTOR: Record<ActivityLevel, number> = { sit: 1.2, light: 1.375, active: 1.55, very: 1.725 };
@@ -39,6 +45,15 @@ function gaining(p: Pick<Profile, 'goals' | 'weightDirection' | 'goalWeightKg' |
   return p.goals.includes('weight') && p.weightDirection === 'up' && (p.goalWeightKg ?? p.weightKg) > p.weightKg;
 }
 
+const STEPS_TARGET = 8000;
+
+/** Active kcal to burn in a day (see the header). */
+export function activeKcalTarget(p: Pick<Profile, 'weightKg' | 'heightCm' | 'age' | 'sex' | 'activity'>, steps = STEPS_TARGET): number {
+  const fromPlan = bmr(p) * (ACTIVITY_FACTOR[p.activity] - 1.1);
+  const fromSteps = (steps / 1000) * 0.5 * p.weightKg;
+  return Math.max(100, roundTo(Math.max(fromPlan, fromSteps), 10));
+}
+
 export function computeTargets(p: Profile): Targets {
   const tdee = maintenanceKcal(p);
   // Never below the safety floor, whatever the formula says.
@@ -49,39 +64,45 @@ export function computeTargets(p: Profile): Targets {
   const carbsG = Math.max(0, Math.floor((kcal - proteinG * 4 - fatG * 9) / 4 / 5) * 5);
   const fibreG = Math.round((kcal / 1000) * 14);
   const waterMl = WATER_BASE_ML[p.sex] + WATER_ACTIVITY_ML[p.activity];
-  return { kcal, proteinG, carbsG, fatG, fibreG, calciumMg: calciumTarget(p.age), waterMl, steps: 8000, sleepMin: 450 };
+  return { kcal, proteinG, carbsG, fatG, fibreG, calciumMg: calciumTarget(p.age), waterMl, steps: STEPS_TARGET, sleepMin: 450, activeKcal: activeKcalTarget(p) };
 }
 
 export function calciumTarget(age: number): number {
   return age < 18 ? 1150 : age < 25 ? 1000 : 950;
 }
 
-/** Fills targets added after a user's targets were stored (calcium). */
-export function withDefaults(t: Targets, p: Pick<Profile, 'age'>): Targets {
-  return { ...t, calciumMg: t.calciumMg ?? calciumTarget(p.age) };
+/** Fills targets added after a user's targets were stored (calcium, active kcal). */
+export function withDefaults(t: Targets, p: Pick<Profile, 'weightKg' | 'heightCm' | 'age' | 'sex' | 'activity'>): Targets {
+  return { ...t, calciumMg: t.calciumMg ?? calciumTarget(p.age), activeKcal: t.activeKcal ?? activeKcalTarget(p, t.steps) };
 }
 
-/** Source lines shown under each target (Latvian). */
-export function targetSources(p: Profile) {
-  const tdee = roundTo(maintenanceKcal(p), 10);
-  const n = String(tdee).replace(/\B(?=(\d{3})+(?!\d))/g, ' ');
+/** Source lines shown under each target. */
+export function targetSources(p: Profile, lang: Lang) {
+  const t = (en: string, lv: string) => pick(lang, en, lv);
+  const n = formatNumberFor(lang, roundTo(maintenanceKcal(p), 10));
   const kcal = losing(p)
-    ? `Mifflin-St Jeor formula: ~${n} kcal svara uzturēšanai, mīnus maigs deficīts`
+    ? t(`Mifflin-St Jeor formula: ~${n} kcal to keep your weight, minus a gentle deficit`, `Mifflin-St Jeor formula: ~${n} kcal svara uzturēšanai, mīnus maigs deficīts`)
     : gaining(p)
-      ? `Mifflin-St Jeor formula: ~${n} kcal svara uzturēšanai, plus neliels pārpalikums`
-      : `Mifflin-St Jeor formula: ~${n} kcal svara uzturēšanai`;
+      ? t(`Mifflin-St Jeor formula: ~${n} kcal to keep your weight, plus a small surplus`, `Mifflin-St Jeor formula: ~${n} kcal svara uzturēšanai, plus neliels pārpalikums`)
+      : t(`Mifflin-St Jeor formula: ~${n} kcal to keep your weight`, `Mifflin-St Jeor formula: ~${n} kcal svara uzturēšanai`);
   const water =
     p.sex === 'm'
-      ? 'EFSA: vīriešiem ~2,5 l dienā no visiem avotiem; + aktivitātei'
+      ? t('EFSA: men ~2.5 l a day from all sources; + for activity', 'EFSA: vīriešiem ~2,5 l dienā no visiem avotiem; + aktivitātei')
       : p.sex === 'f'
-        ? 'EFSA: sievietēm ~2,0 l dienā no visiem avotiem; + aktivitātei'
-        : 'EFSA: pieaugušajiem 2,0–2,5 l dienā no visiem avotiem; + aktivitātei';
+        ? t('EFSA: women ~2.0 l a day from all sources; + for activity', 'EFSA: sievietēm ~2,0 l dienā no visiem avotiem; + aktivitātei')
+        : t('EFSA: adults 2.0–2.5 l a day from all sources; + for activity', 'EFSA: pieaugušajiem 2,0–2,5 l dienā no visiem avotiem; + aktivitātei');
   return {
     kcal,
     water,
-    steps: 'PVO: 150–300 min kustību nedēļā; pētījumi — ieguvums līdz ~8 000 soļiem',
-    sleep: 'Pieaugušajiem ieteicamas 7–9 stundas miega',
-    protein: losing(p) ? '1,5–1,6 g uz kg ķermeņa svara, lai deficītā saglabātu muskuļus' : '1,2–1,4 g uz kg ķermeņa svara',
+    steps: t('WHO: 150–300 min of movement a week; studies show benefit up to ~8,000 steps', 'PVO: 150–300 min kustību nedēļā; pētījumi — ieguvums līdz ~8 000 soļiem'),
+    sleep: t('7–9 hours of sleep are recommended for adults', 'Pieaugušajiem ieteicamas 7–9 stundas miega'),
+    protein: losing(p)
+      ? t('1.5–1.6 g per kg of body weight, to keep muscle in a deficit', '1,5–1,6 g uz kg ķermeņa svara, lai deficītā saglabātu muskuļus')
+      : t('1.2–1.4 g per kg of body weight', '1,2–1,4 g uz kg ķermeņa svara'),
+    activeKcal: t(
+      'Estimate from your resting energy, activity level and step target — the movement your food target counts on',
+      'Aplēse no tava miera patēriņa, aktivitātes līmeņa un soļu mērķa — kustība, ar ko rēķinās tavs uztura mērķis',
+    ),
   };
 }
 

@@ -5,6 +5,7 @@ import { useDay } from '@/api/hooks';
 import { Icon, type IconName } from '@/components/Icon';
 import { Sheet } from '@/components/Sheet';
 import { formatNumber } from '@/lib/format';
+import { tr } from '@/lib/i18n';
 import { GLASS_ML, useAddWater } from '@/lib/mutations';
 import { useToday } from '@/lib/today';
 import { colors, fonts, themed } from '@/theme';
@@ -28,10 +29,10 @@ export default function AddSheet() {
   const water = useAddWater(date);
   const kg = day.data?.lastWeightKg;
   const actions: Action[] = [
-    { label: 'Foto', hint: 'Nofotografē maltīti', icon: 'camera', tint: colors.accentText, bg: colors.accentSoft, run: go('/nutrition/camera') },
+    { label: tr('Photo', 'Foto'), hint: tr('Take a photo of your meal', 'Nofotografē maltīti'), icon: 'camera', tint: colors.accentText, bg: colors.accentSoft, run: go('/nutrition/camera') },
     {
-      label: `+${GLASS_ML} ml ūdens`,
-      hint: 'Viena glāze',
+      label: tr(`+${GLASS_ML} ml water`, `+${GLASS_ML} ml ūdens`),
+      hint: tr('One glass', 'Viena glāze'),
       icon: 'drop',
       tint: colors.waterDeep,
       bg: colors.waterSoft,
@@ -40,10 +41,10 @@ export default function AddSheet() {
         router.back();
       },
     },
-    { label: 'Aktivitāte', hint: 'Ja pulkstenis to neredzēja', icon: 'movement', tint: colors.moveDeep, bg: colors.moveSoft, run: go('/activity') },
+    { label: tr('Activity', 'Aktivitāte'), hint: tr("If your watch didn't catch it", 'Ja pulkstenis to neredzēja'), icon: 'movement', tint: colors.moveDeep, bg: colors.moveSoft, run: go('/activity') },
     {
-      label: 'Svars',
-      hint: kg ? `Pēdējais: ${formatNumber(kg, 1)} kg` : 'Pieraksti svaru',
+      label: tr('Weight', 'Svars'),
+      hint: kg ? tr(`Last: ${formatNumber(kg, 1)} kg`, `Pēdējais: ${formatNumber(kg, 1)} kg`) : tr('Log your weight', 'Pieraksti svaru'),
       icon: 'scale',
       tint: colors.text2,
       bg: colors.neutralSoft,
@@ -53,7 +54,7 @@ export default function AddSheet() {
 
   const [photo, ...rest] = actions;
   return (
-    <Sheet title="Ko pievienosim?">
+    <Sheet title={tr('What shall we add?', 'Ko pievienosim?')}>
       {/* Photo is the main way to log, so it gets the big, brand-coloured tile. */}
       <Pressable
         onPress={photo.run}
@@ -64,8 +65,8 @@ export default function AddSheet() {
           <Icon name="camera" color={colors.commit} size={30} />
         </View>
         <View style={{ flex: 1 }}>
-          <Text style={styles.heroLabel}>Foto</Text>
-          <Text style={styles.heroHint}>Nofotografē maltīti — pārējo izdarīsim mēs</Text>
+          <Text style={styles.heroLabel}>{tr('Photo', 'Foto')}</Text>
+          <Text style={styles.heroHint}>{tr("Take a photo of your meal — we'll do the rest", 'Nofotografē maltīti — pārējo izdarīsim mēs')}</Text>
         </View>
       </Pressable>
       <View style={styles.grid}>

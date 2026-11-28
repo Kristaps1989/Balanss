@@ -7,6 +7,7 @@
  * suggests someone may be at risk. Thresholds are conservative on purpose.
  */
 import type { CareReason, CareStatus, Profile, Sex } from './api';
+import type { Lang } from './i18n';
 
 /** Lowest daily energy target the app will ever set or accept. */
 export const KCAL_FLOOR: Record<Sex, number> = { f: 1200, m: 1500, x: 1350 };
@@ -72,17 +73,26 @@ export function careStatus(input: CareInput): CareStatus {
   return { active: reasons.length > 0, reasons };
 }
 
-/** Copy for the care card (Latvian, calm, no diagnosis). */
-export const CARE_COPY = {
-  title: 'Parūpēsimies par tevi',
-  body:
-    'Pēdējās dienās dati izskatās tā, ka ēdienam un atpūtai vajadzētu vairāk vietas. Tāpēc tagad nerādīsim ieteikumus par mazāk ēšanu vai svara samazināšanu. Ja ēšana vai svars rada satraukumu, par to vērts parunāt ar ģimenes ārstu.',
-  support: 'Ja vajag parunāt ar kādu tūlīt: emocionālā atbalsta tālrunis 116 123 (bez maksas, visu diennakti).',
-} as const;
+/** Copy for the care card (calm, no diagnosis). */
+const CARE_COPY: Record<Lang, { title: string; body: string; support: string }> = {
+  lv: {
+    title: 'Parūpēsimies par tevi',
+    body:
+      'Pēdējās dienās dati izskatās tā, ka ēdienam un atpūtai vajadzētu vairāk vietas. Tāpēc tagad nerādīsim ieteikumus par mazāk ēšanu vai svara samazināšanu. Ja ēšana vai svars rada satraukumu, par to vērts parunāt ar ģimenes ārstu.',
+    support: 'Ja vajag parunāt ar kādu tūlīt: emocionālā atbalsta tālrunis 116 123 (bez maksas, visu diennakti).',
+  },
+  en: {
+    title: 'Let us look after you',
+    body:
+      'Over the last few days the data suggests that food and rest need more room. So for now we will not show tips about eating less or reducing weight. If eating or weight is causing you worry, talking to your family doctor or a nutrition specialist is a good first step.',
+    support: 'If you need to talk to someone right now: the emotional support line 116 123 (free, around the clock, in Latvia).',
+  },
+};
+export const careCopy = (lang: Lang) => CARE_COPY[lang];
 
 /**
  * Phrases AI copy must never contain. Checked after generation; any hit falls
- * back to the reviewed templates. Lower-case, Latvian stems.
+ * back to the reviewed templates. Lower-case stems, one list per language.
  */
 export const BANNED_PATTERNS: { re: RegExp; why: string }[] = [
   { re: /diagnoz|slimīb|slimo|simptom|terapij|ārstē|izārst/i, why: 'medical' },
@@ -96,18 +106,30 @@ export const BANNED_PATTERNS: { re: RegExp; why: string }[] = [
   { re: /(?<!\p{L})(jums|jūs|jūsu)(?!\p{L})/iu, why: 'formal address' },
 ];
 
-export function copyViolation(text: string): string | null {
+/** The same rules for English copy. */
+export const BANNED_PATTERNS_EN: { re: RegExp; why: string }[] = [
+  { re: /diagnos|disease|illness|symptom|therap|\bcure|\btreat(s|ed|ment)?\b/i, why: 'medical' },
+  { re: /medicine|medication|\bpills?\b|tablet|supplement|vitamin course|detox|cleanse/i, why: 'medical/supplement' },
+  { re: /cholesterol|blood pressure|blood sugar|insulin|diabet/i, why: 'medical' },
+  { re: /you will lose|you'll lose|guarantee|lose weight fast|- ?\d+ ?kg (a|per) (week|month)/i, why: 'weight promise' },
+  { re: /\bfasting\b|\bfast for\b|starv|don't eat|do not eat|skip (a meal|breakfast|lunch|dinner)|stop eating/i, why: 'restriction' },
+  { re: /burn (it |that |them )?off|work off|make up for|compensat|\bearn(ed)? (it|your|that|a)\b|punish/i, why: 'compensation' },
+  { re: /\bchubby\b|\boverweight\b|\bobese\b|\bugly\b|asham|\bshame|guilt|ate badly|\bfail(ed|ure)?\b/i, why: 'shame' },
+];
+
+/** The rule the text breaks, or null. `lang` is the language the text was written in. */
+export function copyViolation(text: string, lang: Lang): string | null {
   const t = ` ${text.toLowerCase()} `;
-  for (const b of BANNED_PATTERNS) if (b.re.test(t)) return b.why;
+  for (const b of lang === 'en' ? BANNED_PATTERNS_EN : BANNED_PATTERNS) if (b.re.test(t)) return b.why;
   return null;
 }
 
-/** A daily energy amount below the floor ("900 kcal dienā") is never suggested. Remaining amounts ("vēl 700 kcal") are fine. */
+/** A daily energy amount below the floor ("900 kcal dienā", "900 kcal a day") is never suggested. Remaining amounts ("vēl 700 kcal") are fine. */
 export function mentionsKcalBelow(text: string, floor: number): boolean {
-  const re = /(\d[\d\s\u00a0]*)\s?kcal\s+(dienā|diena|dienas mērķ)/gi;
+  const re = /(\d[\d\s\u00a0,]*)\s?kcal\s+(dienā|diena|dienas mērķ|a day|per day|daily|each day)/gi;
   let m: RegExpExecArray | null;
   while ((m = re.exec(text))) {
-    const n = Number(m[1].replace(/[\s\u00a0]/g, ''));
+    const n = Number(m[1].replace(/[\s\u00a0,]/g, ''));
     if (n > 0 && n < floor) return true;
   }
   return false;

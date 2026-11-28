@@ -9,6 +9,7 @@ import { keys } from '@/api/hooks';
 import { Button } from '@/components/Button';
 import { Icon } from '@/components/Icon';
 import { Sheet } from '@/components/Sheet';
+import { tr } from '@/lib/i18n';
 import { preparePhoto } from '@/lib/photo';
 import { useToday } from '@/lib/today';
 import { colors, fonts, radius, type, themed } from '@/theme';
@@ -48,11 +49,12 @@ export default function PantrySheet() {
     },
     onSuccess: (r) => {
       if (!r) return;
-      if (!r.items.length) return setMessage('Foto neizdevās atpazīt produktus. Pamēģini vēlreiz vai ieraksti tos.');
+      if (!r.items.length)
+        return setMessage(tr("I couldn't recognise any foods in the photo. Try again or type them in.", 'Foto neizdevās atpazīt produktus. Pamēģini vēlreiz vai ieraksti tos.'));
       add(r.items);
-      setMessage(`Atradu ${r.items.length}. Pārbaudi sarakstu un izdzēs, kā nav.`);
+      setMessage(tr(`I found ${r.items.length}. Check the list and remove anything you don't have.`, `Atradu ${r.items.length}. Pārbaudi sarakstu un izdzēs, kā nav.`));
     },
-    onError: () => setMessage('Neizdevās apstrādāt foto. Pamēģini vēlreiz vai ieraksti produktus.'),
+    onError: () => setMessage(tr("Couldn't process the photo. Try again or type the foods in.", 'Neizdevās apstrādāt foto. Pamēģini vēlreiz vai ieraksti produktus.')),
   });
 
   const save = useMutation({
@@ -66,13 +68,16 @@ export default function PantrySheet() {
       qc.setQueryData(keys.tip(date), tip);
       router.back();
     },
-    onError: () => setMessage('Neizdevās saglabāt. Mēģini vēlreiz.'),
+    onError: () => setMessage(tr("Couldn't save. Please try again.", 'Neizdevās saglabāt. Mēģini vēlreiz.')),
   });
 
   return (
-    <Sheet title="Kas ir mājās?" scroll>
+    <Sheet title={tr("What's at home?", 'Kas ir mājās?')} scroll>
       <Text style={type.secondary}>
-        Ieteikumi izmantos tikai to, kas tev jau ir — bez iepirkšanās. Saraksts derēs {PANTRY_FRESH_DAYS} dienas.
+        {tr(
+          `Tips will use only what you already have — no shopping needed. The list stays valid for ${PANTRY_FRESH_DAYS} days.`,
+          `Ieteikumi izmantos tikai to, kas tev jau ir — bez iepirkšanās. Saraksts derēs ${PANTRY_FRESH_DAYS} dienas.`,
+        )}
       </Text>
 
       {list.length > 0 && (
@@ -82,7 +87,7 @@ export default function PantrySheet() {
               key={i}
               onPress={() => setItems(list.filter((x) => x !== i))}
               accessibilityRole="button"
-              accessibilityLabel={`Noņemt: ${i}`}
+              accessibilityLabel={tr(`Remove: ${i}`, `Noņemt: ${i}`)}
               style={styles.item}>
               <Text style={styles.itemText}>{i}</Text>
               <Icon name="close" color={colors.caption} size={16} />
@@ -96,23 +101,23 @@ export default function PantrySheet() {
           value={text}
           onChangeText={setText}
           onSubmitEditing={() => add(split(text))}
-          placeholder="Piemēram: olas, piens, auzu pārslas"
+          placeholder={tr('For example: eggs, milk, oats', 'Piemēram: olas, piens, auzu pārslas')}
           placeholderTextColor={colors.muted}
-          accessibilityLabel="Produkti, ar komatu"
+          accessibilityLabel={tr('Foods, separated by commas', 'Produkti, ar komatu')}
           style={styles.input}
           testID="pantry-input"
         />
         <View style={{ flexDirection: 'row', gap: 8 }}>
-          <Button label="Pievienot" variant="light" size="md" onPress={() => add(split(text))} disabled={!split(text).length} style={{ flex: 1 }} testID="pantry-add" />
+          <Button label={tr('Add', 'Pievienot')} variant="light" size="md" onPress={() => add(split(text))} disabled={!split(text).length} style={{ flex: 1 }} testID="pantry-add" />
           <Button
-            label={scan.isPending ? 'Skatos…' : 'Foto'}
+            label={scan.isPending ? tr('Looking…', 'Skatos…') : tr('Photo', 'Foto')}
             icon="camera"
             variant="light"
             size="md"
             onPress={() => scan.mutate()}
             disabled={scan.isPending}
             style={{ flex: 1 }}
-            accessibilityLabel="Nofotografēt ledusskapi"
+            accessibilityLabel={tr('Take a photo of your fridge', 'Nofotografēt ledusskapi')}
           />
         </View>
       </View>
@@ -124,13 +129,13 @@ export default function PantrySheet() {
       )}
 
       <Button
-        label="Saglabāt un atjaunot ieteikumu"
+        label={tr('Save and refresh the tip', 'Saglabāt un atjaunot ieteikumu')}
         onPress={() => save.mutate()}
         loading={save.isPending}
         disabled={!list.length && !split(text).length}
         testID="pantry-save"
       />
-      <Text style={type.caption}>Foto netiek saglabāts; saglabājam tikai produktu nosaukumus.</Text>
+      <Text style={type.caption}>{tr("The photo isn't stored; we keep only the names of the foods.", 'Foto netiek saglabāts; saglabājam tikai produktu nosaukumus.')}</Text>
     </Sheet>
   );
 }

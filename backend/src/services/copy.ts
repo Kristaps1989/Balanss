@@ -1,14 +1,15 @@
-import { and, desc, eq } from 'drizzle-orm';
+import { and, desc, eq, gte, isNull } from 'drizzle-orm';
 import type { FastifyBaseLogger } from 'fastify';
 
 import type { Tip, TipReportReason, WeeklyQuestion } from '../../../shared/api';
-import { mondayOf } from '../../../shared/dates';
+import { addDays, mondayOf } from '../../../shared/dates';
 import { copyAiFor } from '../ai';
 import type { TipAngle } from '../ai/tone-types';
+import type { Db } from '../db/client';
 import type { AppDeps } from '../deps';
-import { tips, weeklyQuestions, type UserRow } from '../db/schema';
+import { insights, recipes, tips, users, weeklyQuestions, weeklySummaries, type UserRow } from '../db/schema';
 import { notFound } from '../errors';
-import { weekdayOf } from '../lib/time';
+import { localNow, weekdayOf } from '../lib/time';
 import { buildToneInput, toTip, toWeeklyQuestion } from './day';
 import { getPersonality } from './users';
 
@@ -120,4 +121,27 @@ export async function getWeeklyQuestion(deps: AppDeps, user: UserRow, date: stri
     .from(weeklyQuestions)
     .where(and(eq(weeklyQuestions.userId, user.id), eq(weeklyQuestions.week, week)));
   return toWeeklyQuestion(row!);
+}
+
+/**
+ * Drops the copy generated for a user in their previous language, so the next request
+ * writes it again in the new one: today's tips that were not acted on, the unanswered
+ * weekly question, and the cached insights, weekly summaries and recipes.
+ */
+export async function clearGeneratedCopy(db: Db, userId: string, now: Date = new Date()): Promise<void> {
+  const [user] = await db.select({ timezone: users.timezone }).from(users).where(eq(users.id, userId));
+  if (!user) return;
+  // "Today" in the user's time zone, plus yesterday: covers a request made right around
+  // midnight and a client whose clock (and so its ?date=) is a few hours off.
+  const today = localNow(user.timezone, now).date;
+  await Promise.all([
+    // Tips the user has not acted on. Accepted tips stay as history; reported ones stay as records.
+    db.delete(tips).where(and(eq(tips.userId, userId), gte(tips.date, addDays(today, -1)), eq(tips.accepted, false), eq(tips.hidden, false))),
+    // This week's question, unless it already has an answer.
+    db.delete(weeklyQuestions).where(and(eq(weeklyQuestions.userId, userId), gte(weeklyQuestions.week, mondayOf(today)), isNull(weeklyQuestions.answerIndex))),
+    // Pure caches: rebuilt on the next request.
+    db.delete(insights).where(eq(insights.userId, userId)),
+    db.delete(weeklySummaries).where(eq(weeklySummaries.userId, userId)),
+    db.delete(recipes).where(eq(recipes.userId, userId)),
+  ]);
 }

@@ -6,13 +6,28 @@ import { api, type TipReportReason } from '@/api';
 import { keys } from '@/api/hooks';
 import { Icon } from '@/components/Icon';
 import { Sheet } from '@/components/Sheet';
+import { loc, tr } from '@/lib/i18n';
 import { colors, fonts, radius, type, themed } from '@/theme';
 
-const REASONS: { value: TipReportReason; label: string; hint: string }[] = [
-  { value: 'not_relevant', label: 'Man neder', hint: 'Neatbilst manai dienai vai paradumiem' },
-  { value: 'wrong_data', label: 'Dati nav pareizi', hint: 'Skaitļi neatbilst tam, ko ierakstīju' },
-  { value: 'inappropriate', label: 'Nepiemērots vai nepatīkams', hint: 'Tonis vai saturs mani neliek justies labi' },
-  { value: 'other', label: 'Cits iemesls', hint: '' },
+type Loc = { en: string; lv: string };
+
+const REASONS: { value: TipReportReason; label: Loc; hint: Loc | null }[] = [
+  {
+    value: 'not_relevant',
+    label: { en: "Doesn't suit me", lv: 'Man neder' },
+    hint: { en: "It doesn't fit my day or my habits", lv: 'Neatbilst manai dienai vai paradumiem' },
+  },
+  {
+    value: 'wrong_data',
+    label: { en: "The data isn't right", lv: 'Dati nav pareizi' },
+    hint: { en: "The numbers don't match what I logged", lv: 'Skaitļi neatbilst tam, ko ierakstīju' },
+  },
+  {
+    value: 'inappropriate',
+    label: { en: 'Inappropriate or unpleasant', lv: 'Nepiemērots vai nepatīkams' },
+    hint: { en: "The tone or content doesn't make me feel good", lv: 'Tonis vai saturs mani neliek justies labi' },
+  },
+  { value: 'other', label: { en: 'Another reason', lv: 'Cits iemesls' }, hint: null },
 ];
 
 /** "Ziņot par ieteikumu": hides the tip, stores the reason for review and teaches the AI to avoid it. */
@@ -28,8 +43,13 @@ export default function TipReport() {
     },
   });
   return (
-    <Sheet title="Ziņot par ieteikumu">
-      <Text style={type.secondary}>Paldies — šo ieteikumu paslēpsim, un nākamie ņems to vērā. Atbildes palīdz padarīt ieteikumus drošākus.</Text>
+    <Sheet title={tr('Report this tip', 'Ziņot par ieteikumu')}>
+      <Text style={type.secondary}>
+        {tr(
+          "Thank you — we'll hide this tip, and the next ones will take it into account. Your answers help make tips safer.",
+          'Paldies — šo ieteikumu paslēpsim, un nākamie ņems to vērā. Atbildes palīdz padarīt ieteikumus drošākus.',
+        )}
+      </Text>
       <View style={{ gap: 8 }}>
         {REASONS.map((r) => (
           <Pressable
@@ -39,14 +59,14 @@ export default function TipReport() {
             accessibilityRole="button"
             style={({ pressed }) => [styles.row, pressed && { backgroundColor: colors.bg }]}>
             <View style={{ flex: 1 }}>
-              <Text style={type.bodySemi}>{r.label}</Text>
-              {r.hint ? <Text style={type.caption}>{r.hint}</Text> : null}
+              <Text style={type.bodySemi}>{loc(r.label)}</Text>
+              {r.hint ? <Text style={type.caption}>{loc(r.hint)}</Text> : null}
             </View>
             <Icon name="chevron" color={colors.caption} size={18} />
           </Pressable>
         ))}
       </View>
-      {report.isError && <Text style={styles.error}>Neizdevās nosūtīt. Mēģini vēlreiz.</Text>}
+      {report.isError && <Text style={styles.error}>{tr("Couldn't send. Please try again.", 'Neizdevās nosūtīt. Mēģini vēlreiz.')}</Text>}
     </Sheet>
   );
 }

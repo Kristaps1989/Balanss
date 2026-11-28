@@ -9,6 +9,7 @@ import { api } from '@/api';
 import { useQuota } from '@/api/hooks';
 import { Button } from '@/components/Button';
 import { Icon } from '@/components/Icon';
+import { tr } from '@/lib/i18n';
 import { useMealDraft } from '@/lib/mealDraft';
 import { preparePhoto } from '@/lib/photo';
 import { colors, fonts, themed } from '@/theme';
@@ -40,7 +41,7 @@ export default function CameraScreen() {
       startPhoto(await preparePhoto(uri, width));
       router.replace('/nutrition/analyzing');
     } catch {
-      setMessage('Neizdevās apstrādāt foto. Mēģini vēlreiz.');
+      setMessage(tr("Couldn't process the photo. Please try again.", 'Neizdevās apstrādāt foto. Mēģini vēlreiz.'));
     } finally {
       setBusy(false);
     }
@@ -67,11 +68,11 @@ export default function CameraScreen() {
         startItems([item], 'barcode');
         router.replace('/nutrition/result');
       } else {
-        setMessage('Šo produktu neatradām. Pamēģini ar foto vai tekstu.');
+        setMessage(tr("We couldn't find this product. Try a photo or text instead.", 'Šo produktu neatradām. Pamēģini ar foto vai tekstu.'));
         setTimeout(() => (scanned.current = false), 2500);
       }
     } catch {
-      setMessage('Neizdevās pārbaudīt svītrkodu.');
+      setMessage(tr("Couldn't check the barcode.", 'Neizdevās pārbaudīt svītrkodu.'));
       setTimeout(() => (scanned.current = false), 2500);
     } finally {
       setBusy(false);
@@ -79,7 +80,12 @@ export default function CameraScreen() {
   };
 
   const granted = permission?.granted;
-  const quotaLabel = limit === null ? 'Pro · foto bez limita' : left !== undefined ? `Šodien atlikušas ${left} no ${limit} analīzēm` : ' ';
+  const quotaLabel =
+    limit === null
+      ? tr('Pro · unlimited photos', 'Pro · foto bez limita')
+      : left !== undefined
+        ? tr(`${left} of ${limit} analyses left today`, `Šodien atlikušas ${left} no ${limit} analīzēm`)
+        : ' ';
 
   return (
     <View style={styles.root} testID="camera">
@@ -97,10 +103,10 @@ export default function CameraScreen() {
           <Icon name="camera" color={colors.white} size={40} />
           <Text style={styles.noCamText}>
             {permission?.canAskAgain === false
-              ? 'Kamerai nav atļaujas. Vari izvēlēties foto no galerijas.'
-              : 'Lai nofotografētu maltīti, atļauj piekļuvi kamerai.'}
+              ? tr('The camera has no permission. You can choose a photo from your gallery.', 'Kamerai nav atļaujas. Vari izvēlēties foto no galerijas.')
+              : tr('To take a photo of your meal, allow access to the camera.', 'Lai nofotografētu maltīti, atļauj piekļuvi kamerai.')}
           </Text>
-          {permission?.canAskAgain !== false && <Button label="Atļaut kameru" variant="light" size="md" onPress={requestPermission} />}
+          {permission?.canAskAgain !== false && <Button label={tr('Allow camera', 'Atļaut kameru')} variant="light" size="md" onPress={requestPermission} />}
         </View>
       )}
 
@@ -114,7 +120,7 @@ export default function CameraScreen() {
       )}
 
       <View style={[styles.top, { top: insets.top + 12 }]}>
-        <RoundDark icon="close" label="Aizvērt" onPress={() => (router.canGoBack() ? router.back() : router.replace('/nutrition'))} />
+        <RoundDark icon="close" label={tr('Close', 'Aizvērt')} onPress={() => (router.canGoBack() ? router.back() : router.replace('/nutrition'))} />
         {mode === 'photo' ? (
           <View style={styles.pill}>
             <Text style={styles.pillText} testID="quota-label">
@@ -125,7 +131,7 @@ export default function CameraScreen() {
           <View />
         )}
         {Platform.OS !== 'web' && granted ? (
-          <RoundDark icon="flash" label="Zibspuldze" onPress={() => setTorch((t) => !t)} active={torch} />
+          <RoundDark icon="flash" label={tr('Flash', 'Zibspuldze')} onPress={() => setTorch((t) => !t)} active={torch} />
         ) : (
           <View style={{ width: 44 }} />
         )}
@@ -134,37 +140,42 @@ export default function CameraScreen() {
       <View style={[styles.hintWrap, { top: insets.top + 120 }]} pointerEvents="none">
         <View style={styles.hint}>
           <Text style={styles.hintText}>
-            {message ?? (mode === 'barcode' ? 'Novieto svītrkodu rāmī' : noneLeft ? 'Šodienas foto analīzes izmantotas' : 'Novieto šķīvi rāmī')}
+            {message ??
+              (mode === 'barcode'
+                ? tr('Place the barcode in the frame', 'Novieto svītrkodu rāmī')
+                : noneLeft
+                  ? tr("Today's photo analyses are used up", 'Šodienas foto analīzes izmantotas')
+                  : tr('Place your plate in the frame', 'Novieto šķīvi rāmī'))}
           </Text>
         </View>
       </View>
 
       <View style={[styles.bottom, { paddingBottom: Math.max(insets.bottom, 16) + 24 }]}>
         <View style={styles.modes}>
-          <ModeTab label="Svītrkods" on={mode === 'barcode'} onPress={() => { setMessage(null); setMode('barcode'); }} />
-          <ModeTab label="Foto" on={mode === 'photo'} onPress={() => { setMessage(null); setMode('photo'); }} />
-          <ModeTab label="Teksts" on={false} onPress={() => router.replace('/food-add')} />
+          <ModeTab label={tr('Barcode', 'Svītrkods')} on={mode === 'barcode'} onPress={() => { setMessage(null); setMode('barcode'); }} />
+          <ModeTab label={tr('Photo', 'Foto')} on={mode === 'photo'} onPress={() => { setMessage(null); setMode('photo'); }} />
+          <ModeTab label={tr('Text', 'Teksts')} on={false} onPress={() => router.replace('/food-add')} />
         </View>
         <View style={styles.controls}>
           <Pressable
             onPress={pickFromGallery}
             disabled={busy || noneLeft || mode !== 'photo'}
             accessibilityRole="button"
-            accessibilityLabel="Izvēlēties no galerijas"
+            accessibilityLabel={tr('Choose from gallery', 'Izvēlēties no galerijas')}
             testID="gallery"
             style={({ pressed }) => [styles.gallery, (pressed || busy || noneLeft || mode !== 'photo') && { opacity: 0.5 }]}>
             <Icon name="image" color={colors.white} />
           </Pressable>
           {noneLeft && mode === 'photo' ? (
             <Pressable onPress={() => router.push('/me/pro')} accessibilityRole="button" style={styles.proLink}>
-              <Text style={styles.proText}>Pro — foto bez limita</Text>
+              <Text style={styles.proText}>{tr('Pro — unlimited photos', 'Pro — foto bez limita')}</Text>
             </Pressable>
           ) : (
             <Pressable
               onPress={shoot}
               disabled={!granted || busy || mode !== 'photo'}
               accessibilityRole="button"
-              accessibilityLabel="Uzņemt foto"
+              accessibilityLabel={tr('Take photo', 'Uzņemt foto')}
               style={({ pressed }) => [styles.shutter, (pressed || !granted || mode !== 'photo') && { opacity: 0.6 }]}>
               {busy ? <ActivityIndicator color={colors.white} /> : <View style={styles.shutterInner} />}
             </Pressable>

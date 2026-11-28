@@ -1,14 +1,16 @@
 import { StyleSheet, Text, View } from 'react-native';
 import Svg, { Polyline } from 'react-native-svg';
 
+import { getLang } from '@/lib/i18n';
 import { colors, fonts, themed } from '@/theme';
 
-/** Latvian weekday initials, Monday first (prototype: P O T C Pk S Sv). */
+/** Latvian weekday initials, indexed by Date#getDay (prototype: P O T C Pk S Sv). */
 export const WEEKDAY_SHORT = ['Sv', 'P', 'O', 'T', 'C', 'Pk', 'S'];
+const WEEKDAY_SHORT_EN = ['Su', 'Mo', 'Tu', 'We', 'Th', 'Fr', 'Sa'];
 
 export function weekdayShort(date: string) {
   const [y, m, d] = date.split('-').map(Number);
-  return WEEKDAY_SHORT[new Date(y, m - 1, d).getDay()];
+  return (getLang() === 'lv' ? WEEKDAY_SHORT : WEEKDAY_SHORT_EN)[new Date(y, m - 1, d).getDay()];
 }
 
 interface BarProps {
@@ -16,7 +18,7 @@ interface BarProps {
   labels: string[];
   max: number;
   height?: number;
-  /** Target line value and caption, e.g. "mērķis 1 750". */
+  /** Target line value and caption, e.g. "target 1,750" / "mērķis 1 750". */
   target?: { value: number; label: string };
   color: string;
   mutedColor?: string;

@@ -1,4 +1,4 @@
-import { Linking } from 'react-native';
+import { Linking, Platform } from 'react-native';
 import {
   aggregateRecord,
   getGrantedPermissions,
@@ -16,10 +16,11 @@ import { addDays, lastNDates, parseISODate, toISODate } from '@shared/dates';
 
 import { bmr } from '@shared/targets';
 
+import { tr } from '@/lib/lang';
 import { secureStore } from '@/lib/storage';
 
 import { activeFromTotal, buildSyncPayload, dailyMaxByOrigin, readResilient, type HcDayAggregate } from './transform';
-import type { HealthConnector } from './types';
+import { NO_DATA, type HealthCheck, type HealthConnector } from './types';
 
 export * from './types';
 
@@ -39,6 +40,31 @@ const PERMISSIONS: Permission[] = [
 /** Bump when PERMISSIONS grows, so connected users are asked once for the new ones. */
 const PERMISSIONS_VERSION = '2';
 const ASKED_KEY = 'balanss.hc.permissionsAsked';
+
+const HC_PACKAGE = 'com.google.android.apps.healthdata';
+/** Our application id (kept from the working title; see CLAUDE.md). */
+const APP_PACKAGE = 'lv.balanss.app';
+/** Android 14+: Health Connect is part of the system and has a permission page per app. */
+const HC_IN_SYSTEM = Platform.OS === 'android' && Number(Platform.Version) >= 34;
+
+/** Apps that write to Health Connect, by package name, as the user knows them. */
+const APP_NAME: Record<string, string> = {
+  'com.sec.android.app.shealth': 'Samsung Health',
+  'com.google.android.apps.fitness': 'Google Fit',
+  'com.fitbit.FitbitMobile': 'Fitbit',
+  'com.huami.watch.hmwatchmanager': 'Zepp',
+  'com.xiaomi.wearable': 'Mi Fitness',
+  'com.mi.health': 'Mi Fitness',
+  'com.huawei.health': 'Huawei Health',
+  'com.garmin.android.apps.connectmobile': 'Garmin Connect',
+  'com.polar.polarflow': 'Polar Flow',
+  'com.withings.wiscale2': 'Withings',
+  'com.ouraring.oura': 'Oura',
+  'com.google.android.apps.healthdata': 'Health Connect',
+  'com.google.android.healthconnect.controller': 'Health Connect',
+};
+
+const hasCore = (g: Set<string>) => g.has('Steps') || g.has('SleepSession');
 
 let ready = false;
 async function init() {
@@ -97,8 +123,45 @@ export const health: HealthConnector = {
     if (!(await init())) return false;
     await requestPermission(PERMISSIONS);
     await secureStore.set(ASKED_KEY, PERMISSIONS_VERSION);
-    const g = await granted();
-    return g.has('Steps') || g.has('SleepSession');
+    return hasCore(await granted());
+  },
+
+  async hasAccess() {
+    try {
+      if ((await getSdkStatus()) !== SdkAvailabilityStatus.SDK_AVAILABLE || !(await init())) return false;
+      return hasCore(await granted());
+    } catch {
+      return false;
+    }
+  },
+
+  async check(): Promise<HealthCheck> {
+    try {
+      if (!(await health.hasAccess())) return NO_DATA;
+      const g = await granted();
+      const end = new Date();
+      const start = new Date(end.getTime() - 3 * 86_400_000).toISOString();
+      const [steps, sleep] = await Promise.all([
+        g.has('Steps') ? readSafe('Steps', start, end.toISOString()) : [],
+        g.has('SleepSession') ? readSafe('SleepSession', start, end.toISOString()) : [],
+      ]);
+      const byDay = dailyMaxByOrigin(steps.map((r) => ({ ...r, value: r.count })));
+      const apps = new Set<string>();
+      for (const r of [...steps, ...sleep]) {
+        const origin = r.metadata?.dataOrigin;
+        if (origin) apps.add(APP_NAME[origin] ?? origin);
+      }
+      return { steps: [...byDay.values()].reduce((a, b) => a + b, 0), nights: sleep.length, apps: [...apps] };
+    } catch {
+      return NO_DATA;
+    }
+  },
+
+  openInstall() {
+    // Not openHealthConnectSettings(): without the Health Connect app there is nothing for it to open.
+    Linking.openURL(`market://details?id=${HC_PACKAGE}`).catch(() =>
+      Linking.openURL(`https://play.google.com/store/apps/details?id=${HC_PACKAGE}`).catch(() => undefined),
+    );
   },
 
   async sync(days, profile) {
@@ -171,11 +234,18 @@ export const health: HealthConnector = {
   },
 
   openSettings() {
-    try {
-      openHealthConnectSettings();
-    } catch {
-      Linking.openURL('market://details?id=com.google.android.apps.healthdata').catch(() => undefined);
-    }
+    const fallback = () => {
+      try {
+        openHealthConnectSettings();
+      } catch {
+        // Nothing to open; the screen keeps its instructions.
+      }
+    };
+    if (!HC_IN_SYSTEM) return fallback();
+    // Straight to "ZestWell" in Health Connect, where one switch allows everything.
+    Linking.sendIntent('android.health.connect.action.MANAGE_HEALTH_PERMISSIONS', [
+      { key: 'android.intent.extra.PACKAGE_NAME', value: APP_PACKAGE },
+    ]).catch(fallback);
   },
 
   diagnostics: () => stepDiagnostics(),
@@ -189,18 +259,18 @@ const dhm = (iso: string) => `${toISODate(new Date(iso)).slice(5)} ${hm(iso)}`;
 
 /**
  * What Health Connect holds for today and yesterday, per writing app and device. Used from
- * Es → Ierīces → Diagnostika when the step count does not match the watch app. Samsung Health
+ * Me → Devices → Diagnostics when the step count does not match the watch app. Samsung Health
  * writes steps in long blocks (often one record per day), so the report also shows each
  * record's time span.
  */
 export async function stepDiagnostics(): Promise<string> {
   const out: string[] = [];
   const status = await getSdkStatus();
-  out.push(`Health Connect SDK: ${status === SdkAvailabilityStatus.SDK_AVAILABLE ? 'pieejams' : `statuss ${status}`}`);
-  if (!(await init())) return out.concat('Neizdevās inicializēt Health Connect.').join('\n');
+  out.push(`Health Connect SDK: ${status === SdkAvailabilityStatus.SDK_AVAILABLE ? tr('available', 'pieejams') : tr(`status ${status}`, `statuss ${status}`)}`);
+  if (!(await init())) return out.concat(tr('Could not initialise Health Connect.', 'Neizdevās inicializēt Health Connect.')).join('\n');
   const g = await granted();
-  out.push(`Atļaujas: ${[...g].sort().join(', ') || 'nav'}`);
-  if (lastSkipped.length) out.push(`Izlaisti bojāti ieraksti (${lastSkipped.length}): ${lastSkipped.slice(0, 8).join('; ')}`);
+  out.push(tr(`Permissions: ${[...g].sort().join(', ') || 'none'}`, `Atļaujas: ${[...g].sort().join(', ') || 'nav'}`));
+  if (lastSkipped.length) out.push(tr(`Unreadable records skipped (${lastSkipped.length}): ${lastSkipped.slice(0, 8).join('; ')}`, `Izlaisti bojāti ieraksti (${lastSkipped.length}): ${lastSkipped.slice(0, 8).join('; ')}`));
   if (!g.has('Steps')) return out.join('\n');
 
   const now = new Date();
@@ -211,7 +281,7 @@ export async function stepDiagnostics(): Promise<string> {
     const to = d === today ? now : parseISODate(addDays(d, 1));
     const range = { operator: 'between' as const, startTime: from.toISOString(), endTime: to.toISOString() };
     const agg = await aggregateRecord({ recordType: 'Steps', timeRangeFilter: range });
-    out.push('', `${d} (${hm(from.toISOString())}–${hm(to.toISOString())})`, `  HC kopsumma (prioritātes avots): ${agg.COUNT_TOTAL}`);
+    out.push('', `${d} (${hm(from.toISOString())}–${hm(to.toISOString())})`, tr(`  HC total (priority source): ${agg.COUNT_TOTAL}`, `  HC kopsumma (prioritātes avots): ${agg.COUNT_TOTAL}`));
     const recs = await readAll('Steps', range.startTime, range.endTime);
     const byOrigin = new Map<string, { n: number; sum: number; first: string; last: string; longest: number; devices: Set<string>; methods: Set<number> }>();
     for (const r of recs) {
@@ -227,17 +297,24 @@ export async function stepDiagnostics(): Promise<string> {
       if (r.metadata?.recordingMethod != null) e.methods.add(r.metadata.recordingMethod);
       byOrigin.set(origin, e);
     }
-    if (!byOrigin.size) out.push('  Ierakstu nav.');
+    if (!byOrigin.size) out.push(tr('  No records.', '  Ierakstu nav.'));
     for (const [origin, e] of byOrigin) {
       out.push(
-        `  ${origin}: ${e.sum} soļi, ${e.n} ieraksti, ${dhm(e.first)}–${dhm(e.last)}, garākais ieraksts ${Math.round(e.longest)} min`,
-        `    ierīces: ${[...e.devices].join('; ') || 'nav norādītas'}; metode: ${[...e.methods].join(',') || '-'}`,
+        tr(
+          `  ${origin}: ${e.sum} steps, ${e.n} records, ${dhm(e.first)}–${dhm(e.last)}, longest record ${Math.round(e.longest)} min`,
+          `  ${origin}: ${e.sum} soļi, ${e.n} ieraksti, ${dhm(e.first)}–${dhm(e.last)}, garākais ieraksts ${Math.round(e.longest)} min`,
+        ),
+        tr(
+          `    devices: ${[...e.devices].join('; ') || 'not given'}; method: ${[...e.methods].join(',') || '-'}`,
+          `    ierīces: ${[...e.devices].join('; ') || 'nav norādītas'}; metode: ${[...e.methods].join(',') || '-'}`,
+        ),
       );
     }
   }
   // Records that started before today's midnight but reach into today (Samsung day blocks spanning a date change).
   const spanFrom = new Date(parseISODate(yesterday).getTime());
   const spanning = (await readAll('Steps', spanFrom.toISOString(), now.toISOString())).filter((r) => r.startTime < parseISODate(today).toISOString() && r.endTime > parseISODate(today).toISOString());
-  if (spanning.length) out.push('', `Ieraksti pāri pusnaktij: ${spanning.map((r) => `${r.metadata?.dataOrigin ?? '?'} ${r.count} (${dhm(r.startTime)}–${dhm(r.endTime)})`).join('; ')}`);
+  const spanList = spanning.map((r) => `${r.metadata?.dataOrigin ?? '?'} ${r.count} (${dhm(r.startTime)}–${dhm(r.endTime)})`).join('; ');
+  if (spanning.length) out.push('', tr(`Records across midnight: ${spanList}`, `Ieraksti pāri pusnaktij: ${spanList}`));
   return out.join('\n');
 }

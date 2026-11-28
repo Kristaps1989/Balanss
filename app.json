@@ -2,7 +2,7 @@
   "expo": {
     "name": "ZestWell",
     "slug": "balanss",
-    "version": "0.3.3",
+    "version": "0.4.0",
     "scheme": "balanss",
     "orientation": "portrait",
     "icon": "./assets/icon.png",
@@ -13,7 +13,7 @@
       "bundleIdentifier": "lv.balanss.app",
       "usesAppleSignIn": true,
       "infoPlist": {
-        "NSHealthShareUsageDescription": "ZestWell nolasa soļus, pulsu un miegu, lai parādītu tavu dienu vienā skatā."
+        "NSHealthShareUsageDescription": "ZestWell reads your steps, heart rate and sleep to show your day in one view."
       }
     },
     "android": {
@@ -43,7 +43,7 @@
       [
         "expo-camera",
         {
-          "cameraPermission": "ZestWell izmanto kameru, lai nofotografētu maltīti un atpazītu produktus.",
+          "cameraPermission": "ZestWell uses the camera to photograph your meal and recognise the foods.",
           "recordAudioAndroid": false,
           "barcodeScannerEnabled": true
         }
@@ -51,8 +51,8 @@
       [
         "expo-image-picker",
         {
-          "photosPermission": "ZestWell piekļūst foto, lai tu varētu pievienot maltīti no galerijas.",
-          "cameraPermission": "ZestWell izmanto kameru, lai nofotografētu maltīti."
+          "photosPermission": "ZestWell accesses your photos so you can add a meal from the gallery.",
+          "cameraPermission": "ZestWell uses the camera to photograph your meal."
         }
       ],
       [

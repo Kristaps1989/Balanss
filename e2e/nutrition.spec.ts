@@ -90,6 +90,35 @@ test('log a meal from a photo with portion changes', async ({ page }) => {
   await expect(page.getByTestId('log-kcal')).not.toContainText('1 480 /');
 });
 
+test('type a whole list, take one food out, change amounts and save', async ({ page }) => {
+  await signIn(page, 'ilze@piemers.lv');
+  await page.getByRole('tab', { name: 'Uzturs' }).click();
+  const kcalBefore = await page.getByTestId('log-kcal').innerText();
+  await page.getByRole('button', { name: 'Citādi' }).click();
+  // Commas, a new line, English words and a typo in one go.
+  await page.getByTestId('food-text').fill('2 eggs, 2 bacons, cucamber\ncacao');
+  await expect(page.getByText(/Bekons, cepts/)).toBeVisible();
+  await expect(page.getByText(/4 produkti/)).toBeVisible();
+  await page.getByRole('button', { name: 'Noņemt: Gurķis' }).click();
+  await expect(page.getByText(/3 produkti/)).toBeVisible();
+
+  // Same list on the result screen, with a slider per food
+  await page.getByTestId('adjust-parsed').click();
+  await expect(page.getByTestId('result')).toBeVisible();
+  await expect(page.getByText('Kakao ar pienu')).toBeVisible();
+  await expect(page.getByText('Gurķis')).toHaveCount(0);
+  await page.getByTestId('save-meal').click();
+  await expect(page.getByTestId('food-log')).toBeVisible();
+  await expect(page.getByTestId('log-kcal')).not.toHaveText(kcalBefore);
+
+  const card = page.getByRole('button', { name: /kcal$/ }).filter({ hasText: /bekons, cepts/i }).first();
+  await card.click();
+  const block = page.getByTestId('meal-block').filter({ hasText: 'Bekons, cepts' });
+  await block.getByRole('button', { name: 'Dzēst maltīti' }).click();
+  await page.getByRole('button', { name: 'Dzēst', exact: true }).click();
+  await expect(page.getByTestId('log-kcal')).toHaveText(kcalBefore);
+});
+
 test('add a meal by text and delete it again', async ({ page }) => {
   await signIn(page, 'ilze@piemers.lv');
   await page.getByRole('tab', { name: 'Uzturs' }).click();

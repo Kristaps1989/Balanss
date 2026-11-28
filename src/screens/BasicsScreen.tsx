@@ -10,13 +10,15 @@ import { OptionCard, PillChoice, StepperCard } from '@/components/Controls';
 import { BackButton, StepHeader } from '@/components/Header';
 import { Screen } from '@/components/Screen';
 import { Loading } from '@/components/States';
+import { loc, tr } from '@/lib/i18n';
+import type { Loc } from '@shared/i18n';
 import { colors, fonts, type, themed } from '@/theme';
 
-const ACTS: { value: ActivityLevel; label: string; hint: string }[] = [
-  { value: 'sit', label: 'Pārsvarā sēžu', hint: 'Birojs, maz kustību' },
-  { value: 'light', label: 'Nedaudz kustos', hint: 'Pastaigas, dažreiz sports' },
-  { value: 'active', label: 'Aktīvi', hint: 'Treniņi 3–4 reizes nedēļā' },
-  { value: 'very', label: 'Ļoti aktīvi', hint: 'Fizisks darbs vai ikdienas sports' },
+const ACTS: { value: ActivityLevel; label: Loc; hint: Loc }[] = [
+  { value: 'sit', label: { en: 'Mostly sitting', lv: 'Pārsvarā sēžu' }, hint: { en: 'Office work, little movement', lv: 'Birojs, maz kustību' } },
+  { value: 'light', label: { en: 'Lightly active', lv: 'Nedaudz kustos' }, hint: { en: 'Walks, some sport now and then', lv: 'Pastaigas, dažreiz sports' } },
+  { value: 'active', label: { en: 'Active', lv: 'Aktīvi' }, hint: { en: 'Workouts 3–4 times a week', lv: 'Treniņi 3–4 reizes nedēļā' } },
+  { value: 'very', label: { en: 'Very active', lv: 'Ļoti aktīvi' }, hint: { en: 'Physical work or sport every day', lv: 'Fizisks darbs vai ikdienas sports' } },
 ];
 
 const clamp = (v: number, lo: number, hi: number) => Math.max(lo, Math.min(hi, v));
@@ -48,8 +50,8 @@ function BasicsForm({ mode, initial }: { mode: 'onboarding' | 'edit'; initial: N
       testID="basics"
       footer={
         <BottomBar>
-          {save.isError && <Text style={styles.error}>Neizdevās saglabāt. Mēģini vēlreiz.</Text>}
-          <Button label={mode === 'onboarding' ? 'Tālāk' : 'Saglabāt'} onPress={next} loading={save.isPending} disabled={!name.trim()} testID="basics-next" />
+          {save.isError && <Text style={styles.error}>{tr('Could not save. Try again.', 'Neizdevās saglabāt. Mēģini vēlreiz.')}</Text>}
+          <Button label={mode === 'onboarding' ? tr('Next', 'Tālāk') : tr('Save', 'Saglabāt')} onPress={next} loading={save.isPending} disabled={!name.trim()} testID="basics-next" />
         </BottomBar>
       }>
       {mode === 'onboarding' ? (
@@ -61,52 +63,52 @@ function BasicsForm({ mode, initial }: { mode: 'onboarding' | 'edit'; initial: N
       )}
       <View style={{ gap: 6 }}>
         <Text style={styles.h1} accessibilityRole="header">
-          Pastāsti par sevi
+          {tr('Tell us about yourself', 'Pastāsti par sevi')}
         </Text>
-        <Text style={styles.lead}>Lai mērķi būtu reāli, nevis vispārīgi.</Text>
+        <Text style={styles.lead}>{tr('So your targets fit you, not just anyone.', 'Lai mērķi būtu reāli, nevis vispārīgi.')}</Text>
       </View>
       <View style={{ gap: 8 }}>
         <Text style={styles.label} nativeID="name-label">
-          Kā tevi uzrunāt?
+          {tr('What should we call you?', 'Kā tevi uzrunāt?')}
         </Text>
         <TextInput
           value={name}
           onChangeText={setName}
-          placeholder="Vārds"
+          placeholder={tr('First name', 'Vārds')}
           placeholderTextColor={colors.muted}
           autoCapitalize="words"
           autoComplete="given-name"
           accessibilityLabelledBy="name-label"
-          accessibilityLabel="Vārds"
+          accessibilityLabel={tr('First name', 'Vārds')}
           style={styles.input}
           testID="name-input"
           maxLength={40}
         />
       </View>
       <View style={{ flexDirection: 'row', gap: 10 }}>
-        <StepperCard label="Vecums" value={String(age)} unit="gadi" onDec={() => setAge((v) => clamp(v - 1, 16, 100))} onInc={() => setAge((v) => clamp(v + 1, 16, 100))} />
-        <StepperCard label="Augums" value={String(h)} unit="cm" onDec={() => setH((v) => clamp(v - 1, 120, 230))} onInc={() => setH((v) => clamp(v + 1, 120, 230))} />
-        <StepperCard label="Svars" value={String(w)} unit="kg" onDec={() => setW((v) => clamp(v - 1, 35, 250))} onInc={() => setW((v) => clamp(v + 1, 35, 250))} />
+        <StepperCard label={tr('Age', 'Vecums')} value={String(age)} unit={tr('years', 'gadi')} onDec={() => setAge((v) => clamp(v - 1, 16, 100))} onInc={() => setAge((v) => clamp(v + 1, 16, 100))} />
+        <StepperCard label={tr('Height', 'Augums')} value={String(h)} unit="cm" onDec={() => setH((v) => clamp(v - 1, 120, 230))} onInc={() => setH((v) => clamp(v + 1, 120, 230))} />
+        <StepperCard label={tr('Weight', 'Svars')} value={String(w)} unit="kg" onDec={() => setW((v) => clamp(v - 1, 35, 250))} onInc={() => setW((v) => clamp(v + 1, 35, 250))} />
       </View>
       <View style={{ gap: 10 }}>
-        <Text style={styles.label}>Dzimums</Text>
+        <Text style={styles.label}>{tr('Sex', 'Dzimums')}</Text>
         <PillChoice<Sex>
           value={sex}
           onChange={setSex}
           options={[
-            { value: 'f', label: 'Sieviete' },
-            { value: 'm', label: 'Vīrietis' },
-            { value: 'x', label: 'Nenorādīt' },
+            { value: 'f', label: tr('Female', 'Sieviete') },
+            { value: 'm', label: tr('Male', 'Vīrietis') },
+            { value: 'x', label: tr('Rather not say', 'Nenorādīt') },
           ]}
         />
       </View>
       <View style={{ gap: 10 }}>
-        <Text style={styles.label}>Cik daudz kustos ikdienā?</Text>
+        <Text style={styles.label}>{tr('How much do you move day to day?', 'Cik daudz kustos ikdienā?')}</Text>
         <View style={styles.grid}>
           {ACTS.map((a) => (
-            <OptionCard key={a.value} selected={act === a.value} onPress={() => setAct(a.value)} style={styles.act} accessibilityLabel={`${a.label}. ${a.hint}`}>
-              <Text style={styles.actLabel}>{a.label}</Text>
-              <Text style={styles.actHint}>{a.hint}</Text>
+            <OptionCard key={a.value} selected={act === a.value} onPress={() => setAct(a.value)} style={styles.act} accessibilityLabel={`${loc(a.label)}. ${loc(a.hint)}`}>
+              <Text style={styles.actLabel}>{loc(a.label)}</Text>
+              <Text style={styles.actHint}>{loc(a.hint)}</Text>
             </OptionCard>
           ))}
         </View>

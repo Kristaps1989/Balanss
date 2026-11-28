@@ -1,4 +1,5 @@
 import type { MealType, Nutrients } from './api';
+import type { Lang, Loc } from './i18n';
 
 export const ZERO: Nutrients = { kcal: 0, proteinG: 0, carbsG: 0, fatG: 0, fibreG: 0, calciumMg: 0 };
 
@@ -48,9 +49,32 @@ export function mealTypeForTime(d: Date): MealType {
 
 export const MEAL_ORDER: MealType[] = ['breakfast', 'lunch', 'snack', 'dinner'];
 
-export const MEAL_LABEL: Record<MealType, string> = {
-  breakfast: 'Brokastis',
-  lunch: 'Pusdienas',
-  snack: 'Uzkodas',
-  dinner: 'Vakariņas',
+/** A usual hour for each meal, for meals written down later in the day. */
+const MEAL_HOUR: Record<MealType, number> = { breakfast: 8, lunch: 13, snack: 16, dinner: 19 };
+
+/**
+ * When a meal that is logged at `now` was probably eaten: now for the meal that fits the
+ * clock, otherwise that meal's usual hour today. Never in the future.
+ */
+export function mealTimeFor(type: MealType, now: Date): Date {
+  if (type === mealTypeForTime(now)) return now;
+  const d = new Date(now);
+  d.setHours(MEAL_HOUR[type], 0, 0, 0);
+  return d.getTime() > now.getTime() ? now : d;
+}
+
+/**
+ * Split a typed list into meals ("Breakfast: … Lunch: …"), in the order of the day.
+ * Foods without a meal go to `fallback` (the meal that fits the clock).
+ */
+export function groupByMeal<T extends { meal?: MealType | null }>(items: T[], fallback: MealType): { type: MealType; items: T[] }[] {
+  return MEAL_ORDER.map((type) => ({ type, items: items.filter((i) => (i.meal ?? fallback) === type) })).filter((g) => g.items.length > 0);
+}
+
+const MEAL_LABEL: Record<MealType, Loc> = {
+  breakfast: { en: 'Breakfast', lv: 'Brokastis' },
+  lunch: { en: 'Lunch', lv: 'Pusdienas' },
+  snack: { en: 'Snack', lv: 'Uzkodas' },
+  dinner: { en: 'Dinner', lv: 'Vakariņas' },
 };
+export const mealLabel = (type: MealType, lang: Lang): string => MEAL_LABEL[type][lang];

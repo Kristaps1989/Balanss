@@ -1,6 +1,7 @@
 import { create } from 'zustand';
 import { Modal, Pressable, StyleSheet, Text, View } from 'react-native';
 
+import { tr } from '@/lib/i18n';
 import { colors, radius, space, type, themed } from '@/theme';
 
 import { Button } from './Button';
@@ -34,13 +35,13 @@ export function ConfirmHost() {
   return (
     <Modal visible={!!req} transparent animationType="fade" onRequestClose={() => done(false)}>
       <View style={styles.root}>
-        <Pressable style={StyleSheet.absoluteFill} onPress={() => done(false)} accessibilityLabel="Atcelt" />
+        <Pressable style={StyleSheet.absoluteFill} onPress={() => done(false)} accessibilityLabel={tr('Cancel', 'Atcelt')} />
         <View style={styles.card} accessibilityViewIsModal accessibilityRole="alert">
           <Text style={type.h2}>{req?.title}</Text>
           {req?.message ? <Text style={[type.secondary, { fontSize: 15, lineHeight: 22 }]}>{req.message}</Text> : null}
           <View style={{ gap: 10, marginTop: space.sm }}>
-            <Button label={req?.confirmLabel ?? 'Labi'} variant={req?.destructive ? 'accent' : 'dark'} onPress={() => done(true)} size="md" />
-            <Button label={req?.cancelLabel ?? 'Atcelt'} variant="light" onPress={() => done(false)} size="md" />
+            <Button label={req?.confirmLabel ?? tr('OK', 'Labi')} variant={req?.destructive ? 'accent' : 'dark'} onPress={() => done(true)} size="md" />
+            <Button label={req?.cancelLabel ?? tr('Cancel', 'Atcelt')} variant="light" onPress={() => done(false)} size="md" />
           </View>
         </View>
       </View>

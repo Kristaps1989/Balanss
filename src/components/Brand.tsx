@@ -1,5 +1,6 @@
 import { StyleSheet, Text, View } from 'react-native';
 import Svg, { Circle, G, Path, Rect, Text as SvgText } from 'react-native-svg';
+import { tr } from '@/lib/i18n';
 import { brand, colors, fonts, themed } from '@/theme';
 
 /**
@@ -51,7 +52,7 @@ export function DayIllustration({ size = 300 }: { size?: number }) {
         270
       </SvgText>
       <SvgText x={150} y={198} textAnchor="middle" fontSize={16} fontFamily={fonts.bodyMedium} fill={colors.text2}>
-        kcal vēl šodien
+        {tr('kcal left today', 'kcal vēl šodien')}
       </SvgText>
     </Svg>
   );

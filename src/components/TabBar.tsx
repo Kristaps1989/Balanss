@@ -3,18 +3,19 @@ import type { BottomTabBarProps } from 'expo-router/js-tabs';
 import { Fragment } from 'react';
 import { Pressable, StyleSheet, Text, View } from 'react-native';
 
+import { loc, tr } from '@/lib/i18n';
 import { colors, fonts, themed } from '@/theme';
 
 import { Icon, type IconName } from './Icon';
 
-const TABS: Record<string, { label: string; icon: IconName }> = {
-  index: { label: 'Šodiena', icon: 'today' },
-  nutrition: { label: 'Uzturs', icon: 'nutrition' },
-  movement: { label: 'Kustība', icon: 'movement' },
-  sleep: { label: 'Miegs', icon: 'sleep' },
+const TABS: Record<string, { label: { en: string; lv: string }; icon: IconName }> = {
+  index: { label: { en: 'Today', lv: 'Šodiena' }, icon: 'today' },
+  nutrition: { label: { en: 'Food', lv: 'Uzturs' }, icon: 'nutrition' },
+  movement: { label: { en: 'Move', lv: 'Kustība' }, icon: 'movement' },
+  sleep: { label: { en: 'Sleep', lv: 'Miegs' }, icon: 'sleep' },
 };
 
-/** Five equal slots: Šodiena · Uzturs · (+) · Kustība · Miegs. */
+/** Five equal slots: Today · Food · (+) · Move · Sleep (Šodiena · Uzturs · (+) · Kustība · Miegs). */
 const FULL_SCREEN = new Set(['camera', 'analyzing', 'result']);
 
 export function TabBar({ state, navigation, insets }: BottomTabBarProps) {
@@ -25,6 +26,7 @@ export function TabBar({ state, navigation, insets }: BottomTabBarProps) {
       {state.routes.map((route, index) => {
         const tab = TABS[route.name];
         if (!tab) return null;
+        const label = loc(tab.label);
         const focused = state.index === index;
         const color = focused ? colors.accentText : colors.caption;
 
@@ -40,10 +42,10 @@ export function TabBar({ state, navigation, insets }: BottomTabBarProps) {
               onPress={onPress}
               accessibilityRole="tab"
               aria-selected={focused}
-              accessibilityLabel={tab.label}
+              accessibilityLabel={label}
               style={styles.slot}>
               <Icon name={tab.icon} color={color} size={24} />
-              <Text style={[styles.label, { color }, focused && styles.labelActive]}>{tab.label}</Text>
+              <Text style={[styles.label, { color }, focused && styles.labelActive]}>{label}</Text>
             </Pressable>
           </Fragment>
         );
@@ -58,7 +60,7 @@ function AddButton() {
       <Pressable
         onPress={() => router.push('/add')}
         accessibilityRole="button"
-        accessibilityLabel="Pievienot"
+        accessibilityLabel={tr('Add', 'Pievienot')}
         testID="tab-add"
         style={({ pressed }) => [styles.add, pressed && { transform: [{ scale: 0.95 }] }]}>
         <Icon name="plus" color={colors.onLime} size={26} strokeWidth={2.2} />

@@ -3,6 +3,7 @@ import type { FastifyBaseLogger } from 'fastify';
 
 import type { Meal, MealType, Nutrients, Recipe, RecipesResponse, WeeklySummary } from '../../../shared/api';
 import { addDays, mondayOf } from '../../../shared/dates';
+import { pick } from '../../../shared/i18n';
 import { mealTypeForTime } from '../../../shared/nutrition';
 import { copyAiFor } from '../ai';
 import { analyze, periodStats, publicFinding } from '../ai/analysis';
@@ -44,6 +45,7 @@ export async function getWeeklySummary(deps: AppDeps, user: UserRow, date: strin
   const copy = await copyAiFor(deps.ai, user).summary.weeklySummary(
     {
       date,
+      lang: user.lang,
       sex: user.profile.sex,
       ...userTone(user, personality),
       care: care.active,
@@ -132,7 +134,7 @@ export async function getRecipes(deps: AppDeps, user: UserRow, date: string, log
   };
   const care = await careFor(deps.db, user, date);
   const result = await copyAiFor(deps.ai, user).recipes.recipes(
-    { date, sex: user.profile.sex, care: care.active, mealType, remaining, focus: recipeFocus(remaining, targets), preferences },
+    { date, lang: user.lang, sex: user.profile.sex, care: care.active, mealType, remaining, focus: recipeFocus(remaining, targets), preferences },
     log,
   );
   if (!result.recipes.length) return { date, mealType, recipes: [], aiGenerated: false };
@@ -179,7 +181,7 @@ export async function logRecipe(deps: AppDeps, user: UserRow, id: string, date: 
       .insert(meals)
       .values({ userId: user.id, date, type: row.mealType, eatenAt, source: 'manual' })
       .returning({ id: meals.id });
-    await insertItems(tx, meal!.id, [{ name: row.recipe.title.slice(0, 80), grams: row.servingGrams, per100g, portionLabel: '1 porcija' }]);
+    await insertItems(tx, meal!.id, [{ name: row.recipe.title.slice(0, 80), grams: row.servingGrams, per100g, portionLabel: pick(user.lang, '1 serving', '1 porcija') }]);
     return meal!.id;
   });
   return (await getMeal(deps.db, deps.config, user.id, mealId))!;

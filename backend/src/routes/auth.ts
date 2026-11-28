@@ -3,6 +3,7 @@ import type { FastifyPluginAsync } from 'fastify';
 import { z } from 'zod';
 
 import type { MagicLinkResponse } from '../../../shared/api';
+import { langFromHeader } from '../../../shared/i18n';
 import { magicLinks } from '../db/schema';
 import { parse, unauthorized } from '../errors';
 import { randomToken, sha256 } from '../lib/crypto';
@@ -37,7 +38,9 @@ export const authRoutes: FastifyPluginAsync = async (app) => {
       expiresAt: new Date(app.deps.now().getTime() + MAGIC_LINK_TTL_MS),
     });
     const q = `token=${encodeURIComponent(token)}`;
-    await app.deps.email.sendMagicLink({ to: email, appLink: `${config.appScheme}://auth?${q}`, webLink: `${config.publicApiUrl}/auth/open?${q}` }, req.log);
+    // The app sends its language; a request without it comes from a version before English existed (Latvian only).
+    const lang = langFromHeader(req.headers['accept-language']) ?? 'lv';
+    await app.deps.email.sendMagicLink({ to: email, appLink: `${config.appScheme}://auth?${q}`, webLink: `${config.publicApiUrl}/auth/open?${q}`, lang }, req.log);
     // devToken is a dev/test convenience only; never exposed in production.
     return config.emailProvider === 'console' && config.nodeEnv !== 'production' ? { ok: true, devToken: token } : { ok: true };
   });

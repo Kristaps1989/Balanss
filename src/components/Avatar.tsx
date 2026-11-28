@@ -1,5 +1,6 @@
 import { Pressable, StyleSheet, Text } from 'react-native';
 
+import { tr } from '@/lib/i18n';
 import { colors, fonts, themed } from '@/theme';
 
 interface Props {
@@ -12,7 +13,7 @@ export function Avatar({ name, onPress }: Props) {
     <Pressable
       onPress={onPress}
       accessibilityRole="button"
-      accessibilityLabel="Mans profils"
+      accessibilityLabel={tr('My profile', 'Mans profils')}
       hitSlop={4}
       style={({ pressed }) => [styles.avatar, pressed && { opacity: 0.8 }]}>
       <Text style={styles.initial}>{name.charAt(0).toUpperCase()}</Text>

@@ -12,17 +12,19 @@ import { Icon } from '@/components/Icon';
 import { Screen } from '@/components/Screen';
 import { Loading } from '@/components/States';
 import { startsWhen } from '@/lib/format';
+import { loc, tr } from '@/lib/i18n';
 import { useToday } from '@/lib/today';
 import { colors, fonts, radius, type, themed } from '@/theme';
+import type { Loc } from '@shared/i18n';
 import { EVENT_WHEN, LEISURE_CITIES, LEISURE_GENRES, LEISURE_KINDS, MOVIE_WHERE } from '@shared/leisure';
 
-const PROVIDER_LABEL: Record<LeisureItem['provider'], string> = {
-  cinema: 'Kinoteātrī',
-  go3: 'Go3',
-  streaming: 'Straumēšanā',
-  book: 'Grāmata',
-  event: 'Pasākums',
-  idea: 'Ideja',
+const PROVIDER_LABEL: Record<LeisureItem['provider'], Loc> = {
+  cinema: { en: 'In the cinema', lv: 'Kinoteātrī' },
+  go3: { en: 'Go3', lv: 'Go3' },
+  streaming: { en: 'Streaming', lv: 'Straumēšanā' },
+  book: { en: 'Book', lv: 'Grāmata' },
+  event: { en: 'Event', lv: 'Pasākums' },
+  idea: { en: 'Idea', lv: 'Ideja' },
 };
 
 /**
@@ -64,58 +66,69 @@ export default function Leisure() {
       </View>
       <View style={{ gap: 4 }}>
         <Text style={type.h1} accessibilityRole="header">
-          Brīvais laiks
+          {tr('Free time', 'Brīvais laiks')}
         </Text>
-        <Text style={type.secondary}>Filma, grāmata vai pasākums — no tā, kas notiek tavā pilsētā tieši tagad.</Text>
+        <Text style={type.secondary}>
+          {tr('A film, a book or an event — from what is on in your city right now.', 'Filma, grāmata vai pasākums — no tā, kas notiek tavā pilsētā tieši tagad.')}
+        </Text>
       </View>
 
       {!city || editCity ? (
         <View style={{ gap: 10 }}>
-          <Text style={type.section}>Kurā pilsētā?</Text>
-          <Text style={type.caption}>Atrašanās vietu neizmantojam — tikai pilsētu, ko izvēlies.</Text>
-          <ChipGroup label="Pilsēta" options={LEISURE_CITIES.map((c) => ({ value: c, label: c }))} value={city as (typeof LEISURE_CITIES)[number] | null} onChange={(c) => saveCity.mutate(c)} />
+          <Text style={type.section}>{tr('Which city?', 'Kurā pilsētā?')}</Text>
+          <Text style={type.caption}>{tr('We do not use your location — only the city you choose.', 'Atrašanās vietu neizmantojam — tikai pilsētu, ko izvēlies.')}</Text>
+          <ChipGroup label={tr('City', 'Pilsēta')} options={LEISURE_CITIES.map((c) => ({ value: c, label: c }))} value={city as (typeof LEISURE_CITIES)[number] | null} onChange={(c) => saveCity.mutate(c)} />
         </View>
       ) : (
         <View style={styles.cityRow}>
           <Text style={type.secondary}>
-            Pilsēta: <Text style={{ fontFamily: fonts.bodySemi, color: colors.ink }}>{city}</Text>
+            {tr('City', 'Pilsēta')}: <Text style={{ fontFamily: fonts.bodySemi, color: colors.ink }}>{city}</Text>
           </Text>
           <Pressable onPress={() => setEditCity(true)} accessibilityRole="button" hitSlop={12}>
-            <Text style={type.link}>Mainīt</Text>
+            <Text style={type.link}>{tr('Change', 'Mainīt')}</Text>
           </Pressable>
         </View>
       )}
 
       {city && !editCity && (
         <>
-          <Segmented options={LEISURE_KINDS.map((k) => ({ value: k.key, label: k.label }))} value={kind} onChange={(k) => change(() => (setKind(k), setGenre(null)))} />
+          <Segmented options={LEISURE_KINDS.map((k) => ({ value: k.key, label: loc(k.label) }))} value={kind} onChange={(k) => change(() => (setKind(k), setGenre(null)))} />
 
           <View style={{ gap: 10 }}>
-            <Text style={type.section}>{kind === 'movie' ? 'Kāda filma?' : kind === 'book' ? 'Kāda grāmata?' : 'Kāds pasākums?'}</Text>
-            <ChipGroup label="Žanrs" options={LEISURE_GENRES[kind].map((g) => ({ value: g.key, label: g.label }))} value={genre} onChange={(g) => change(() => setGenre(g))} />
+            <Text style={type.section}>
+              {kind === 'movie' ? tr('What kind of film?', 'Kāda filma?') : kind === 'book' ? tr('What kind of book?', 'Kāda grāmata?') : tr('What kind of event?', 'Kāds pasākums?')}
+            </Text>
+            <ChipGroup
+              label={tr('Genre', 'Žanrs')}
+              options={LEISURE_GENRES[kind].map((g) => ({ value: g.key, label: loc(g.label) }))}
+              value={genre}
+              onChange={(g) => change(() => setGenre(g))}
+            />
           </View>
 
           {kind === 'movie' && (
             <View style={{ gap: 10 }}>
-              <Text style={type.section}>Kur skatīties?</Text>
-              <PillChoice options={MOVIE_WHERE.map((w) => ({ value: w.key, label: w.label }))} value={where} onChange={(w) => change(() => setWhere(w))} />
+              <Text style={type.section}>{tr('Where to watch?', 'Kur skatīties?')}</Text>
+              <PillChoice options={MOVIE_WHERE.map((w) => ({ value: w.key, label: loc(w.label) }))} value={where} onChange={(w) => change(() => setWhere(w))} />
             </View>
           )}
           {kind === 'event' && (
             <View style={{ gap: 10 }}>
-              <Text style={type.section}>Kad?</Text>
-              <PillChoice options={EVENT_WHEN.map((w) => ({ value: w.key, label: w.label }))} value={when} onChange={(w) => change(() => setWhen(w))} />
+              <Text style={type.section}>{tr('When?', 'Kad?')}</Text>
+              <PillChoice options={EVENT_WHEN.map((w) => ({ value: w.key, label: loc(w.label) }))} value={when} onChange={(w) => change(() => setWhen(w))} />
             </View>
           )}
 
-          <Button label="Meklēt idejas" icon="sparkle" onPress={() => search.mutate()} disabled={!genre || search.isPending} testID="leisure-search" />
+          <Button label={tr('Find ideas', 'Meklēt idejas')} icon="sparkle" onPress={() => search.mutate()} disabled={!genre || search.isPending} testID="leisure-search" />
 
-          {search.isPending && <Loading label="Meklēju, kas notiek tagad… tas var aizņemt līdz pusminūtei." />}
+          {search.isPending && (
+            <Loading label={tr('Looking for what is on now… this can take up to half a minute.', 'Meklēju, kas notiek tagad… tas var aizņemt līdz pusminūtei.')} />
+          )}
           {search.isError && (
             <Text style={styles.error} accessibilityLiveRegion="polite">
               {search.error instanceof ApiError && search.error.status === 429
-                ? 'Šodien meklēšanas limits ir sasniegts. Pamēģini rīt.'
-                : 'Neizdevās ielādēt idejas. Mēģini vēlreiz.'}
+                ? tr('You have reached today’s search limit. Try again tomorrow.', 'Šodien meklēšanas limits ir sasniegts. Pamēģini rīt.')
+                : tr('Could not load ideas. Please try again.', 'Neizdevās ielādēt idejas. Mēģini vēlreiz.')}
             </Text>
           )}
           {search.data && <Results data={search.data} today={today} />}
@@ -127,11 +140,11 @@ export default function Leisure() {
 
 /** What the link opens, so the user knows before tapping. */
 function linkLabel(i: LeisureItem, live: boolean): string {
-  if (i.provider === 'go3') return 'Atvērt Go3';
-  if (i.provider === 'cinema') return 'Seansi un biļetes';
-  if (i.provider === 'event') return 'Pasākums un biļetes';
-  if (i.provider === 'book') return live ? 'Atvērt grāmatu' : 'Meklēt grāmatu';
-  return 'Atvērt';
+  if (i.provider === 'go3') return tr('Open Go3', 'Atvērt Go3');
+  if (i.provider === 'cinema') return tr('Showtimes and tickets', 'Seansi un biļetes');
+  if (i.provider === 'event') return tr('Event and tickets', 'Pasākums un biļetes');
+  if (i.provider === 'book') return live ? tr('Open the book', 'Atvērt grāmatu') : tr('Search for the book', 'Meklēt grāmatu');
+  return tr('Open', 'Atvērt');
 }
 const hostOf = (u: string) => {
   try {
@@ -145,11 +158,15 @@ function Results({ data, today }: { data: LeisureResponse; today: string }) {
   return (
     <View style={{ gap: 12 }} testID="leisure-results">
       {data.note && <Text style={type.secondary}>{data.note}</Text>}
-      {data.items.length === 0 && !data.note && <Text style={type.secondary}>Šobrīd neko piemērotu neatradām. Pamēģini citu žanru vai laiku.</Text>}
+      {data.items.length === 0 && !data.note && (
+        <Text style={type.secondary}>
+          {tr('We did not find anything suitable right now. Try another genre or time.', 'Šobrīd neko piemērotu neatradām. Pamēģini citu žanru vai laiku.')}
+        </Text>
+      )}
       {data.items.map((i) => (
         <Card key={i.id} style={styles.item} testID="leisure-item">
           <Text style={styles.kicker}>
-            {PROVIDER_LABEL[i.provider]}
+            {loc(PROVIDER_LABEL[i.provider])}
             {i.startsAt ? ` · ${startsWhen(i.startsAt, today)}` : ''}
           </Text>
           <Text style={type.bodySemi}>{i.title}</Text>
@@ -166,7 +183,12 @@ function Results({ data, today }: { data: LeisureResponse; today: string }) {
       ))}
       {data.items.length > 0 && (
         <Text style={type.caption}>
-          {data.live ? 'Atrasts tīmeklī pirms brīža. Saite ved tieši uz filmu, grāmatu vai pasākumu; laikus un biļetes pārbaudi tur.' : 'ZestWell idejas bez konkrēta laika.'}
+          {data.live
+            ? tr(
+                'Found on the web a moment ago. The link goes straight to the film, book or event; check times and tickets there.',
+                'Atrasts tīmeklī pirms brīža. Saite ved tieši uz filmu, grāmatu vai pasākumu; laikus un biļetes pārbaudi tur.',
+              )
+            : tr('ZestWell ideas with no set time.', 'ZestWell idejas bez konkrēta laika.')}
         </Text>
       )}
     </View>

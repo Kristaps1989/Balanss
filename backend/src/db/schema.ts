@@ -1,3 +1,4 @@
+import type { Lang } from '../../../shared/i18n';
 import {
   boolean,
   date,
@@ -62,6 +63,8 @@ export const users = pgTable('users', {
   planExpiresAt: ts('plan_expires_at'),
   onboardingDone: boolean('onboarding_done').notNull().default(false),
   timezone: text('timezone').notNull().default('Europe/Riga'),
+  /** App language ('en' | 'lv'), kept in step with the app's Accept-Language header. 'lv' until a client states one: apps before 0.4 were Latvian only. */
+  lang: text('lang').$type<Lang>().notNull().default('lv'),
   /** City for free-time suggestions, chosen by the user (no location tracking). */
   leisureCity: text('leisure_city'),
   /** Last authenticated request (updated at most hourly); reminders go quiet after 3 days without one. */

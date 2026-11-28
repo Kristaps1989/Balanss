@@ -2,13 +2,14 @@ import type { FastifyBaseLogger } from 'fastify';
 import { z } from 'zod';
 
 import type { FoodPreferences, Sex, ToneStyle, WeeklySummary } from '../../../shared/api';
+import { pick, pluralFor, type Lang } from '../../../shared/i18n';
 import type { ToneModifiers } from '../../../shared/personality';
-import { fmtDuration, fmtInt } from '../lib/format';
 import type { AnalysisFinding } from './analysis';
 import { callStructured, logAiFailure, type ClaudeClient } from './claude';
-import { FINDING_TITLE, findingHeadline, findingQuestion, findingSuggestion, pickQuestionFinding } from './question-templates';
+import { copyFormat } from './copy-format';
+import { findingHeadline, findingQuestion, findingSuggestion, findingTitle, pickQuestionFinding } from './question-templates';
 import { firstIssue, logSafetyRejection } from './safety';
-import { dataBlock, LIMITS, TONE_SYSTEM } from './tone';
+import { dataBlock, LIMITS, toneSystem } from './tone';
 import type { ToneHistory } from './tone-types';
 
 /**
@@ -20,6 +21,8 @@ import type { ToneHistory } from './tone-types';
 
 export interface SummaryInput {
   date: string;
+  /** Language the summary is written in. */
+  lang: Lang;
   sex: Sex;
   tone: ToneStyle;
   modifiers: ToneModifiers;
@@ -35,10 +38,14 @@ export interface SummaryInput {
 export type SummaryCopy = Pick<WeeklySummary, 'headline' | 'observations' | 'suggestion' | 'reflection' | 'aiGenerated'>;
 
 /** Said at most once, and only in care mode. */
-export const CARE_DOCTOR_LINE = 'Ja ēšana vai svars rada satraukumu, par to vērts parunāt ar ģimenes ārstu.';
+export const careDoctorLine = (lang: Lang): string =>
+  pick(lang, 'If eating or weight is causing you worry, it is worth talking to your family doctor.', 'Ja ēšana vai svars rada satraukumu, par to vērts parunāt ar ģimenes ārstu.');
 
 export function templateSummary(input: SummaryInput): SummaryCopy {
-  const ctx = { tone: input.tone, care: input.care, preferences: input.preferences };
+  const { lang } = input;
+  const t = (en: string, lv: string) => pick(lang, en, lv);
+  const F = copyFormat(lang);
+  const ctx = { lang, tone: input.tone, care: input.care, preferences: input.preferences };
   const s = input.stats;
   const positives = input.findings.filter((f) => f.polarity === 'positive');
   const opportunities = input.findings.filter((f) => f.polarity === 'opportunity');
@@ -47,28 +54,43 @@ export function templateSummary(input: SummaryInput): SummaryCopy {
   const picked: AnalysisFinding[] = [];
   if (positives[0]) picked.push(positives[0]);
   for (const f of input.findings) if (picked.length < 3 && !picked.includes(f)) picked.push(f);
-  const observations = picked.map((f) => ({ title: FINDING_TITLE[f.kind], text: f.fact }));
+  const observations = picked.map((f) => ({ title: findingTitle(f.kind, lang), text: f.fact }));
 
   // Top up from plain stats when there are fewer than 2 findings.
   const statObs: { title: string; text: string }[] = [
-    { title: 'Ieraksti', text: `Šonedēļ ${s.daysLogged} ${s.daysLogged === 1 ? 'diena' : 'dienas'} ar vismaz 2 ierakstītām maltītēm.` },
-    ...(s.avgSteps != null ? [{ title: 'Kustība', text: `Vidēji ${fmtInt(s.avgSteps)} soļu dienā.` }] : []),
-    ...(s.avgSleepMin != null ? [{ title: 'Miegs', text: `Vidēji ${fmtDuration(s.avgSleepMin)} miega naktī.` }] : []),
+    {
+      title: t('Logging', 'Ieraksti'),
+      text: t(
+        `This week ${s.daysLogged} ${pluralFor('en', s.daysLogged, 'day', 'days')} with at least 2 logged meals.`,
+        `Šonedēļ ${s.daysLogged} ${s.daysLogged === 1 ? 'diena' : 'dienas'} ar vismaz 2 ierakstītām maltītēm.`,
+      ),
+    },
+    ...(s.avgSteps != null ? [{ title: t('Movement', 'Kustība'), text: t(`${F.int(s.avgSteps)} steps a day on average.`, `Vidēji ${F.int(s.avgSteps)} soļu dienā.`) }] : []),
+    ...(s.avgSleepMin != null
+      ? [{ title: t('Sleep', 'Miegs'), text: t(`${F.duration(s.avgSleepMin)} of sleep a night on average.`, `Vidēji ${F.duration(s.avgSleepMin)} miega naktī.`) }]
+      : []),
   ];
   for (const o of statObs) if (observations.length < 2) observations.push(o);
-  if (observations.length < 2) observations.push({ title: 'Nākamā nedēļa', text: 'Jo vairāk dienu būs ierakstītas, jo precīzāk varēsim pamanīt, kas tev palīdz.' });
+  if (observations.length < 2) observations.push({
+      title: t('Next week', 'Nākamā nedēļa'),
+      text: t('The more days are logged, the more precisely we can spot what helps you.', 'Jo vairāk dienu būs ierakstītas, jo precīzāk varēsim pamanīt, kas tev palīdz.'),
+    });
 
   const lead = positives[0] ?? input.findings[0] ?? null;
   const focus = opportunities[0] ?? null;
   const reflectFinding = pickQuestionFinding({ date: input.date, history: input.history, findings: input.findings });
 
-  let headline = lead ? findingHeadline(lead) : 'Datu vēl ir maz — sāksim ar to, kas ir';
-  let suggestion = focus ? findingSuggestion(focus, ctx) : 'Ja gribi, turpini tāpat — tas, kas strādā, lai paliek.';
+  let headline = lead ? findingHeadline(lead, lang) : t("There isn't much data yet — let's start with what there is", 'Datu vēl ir maz — sāksim ar to, kas ir');
+  let suggestion = focus ? findingSuggestion(focus, ctx) : t('If you like, carry on as you are — let what works stay.', 'Ja gribi, turpini tāpat — tas, kas strādā, lai paliek.');
   if (input.care) {
-    headline = 'Šonedēļ svarīgākais — regulāras maltītes un atpūta';
-    suggestion = `Ja gribi, nākamnedēļ pamēģini ēst ik 3–4 stundas un atrast brīdi atpūtai. ${CARE_DOCTOR_LINE}`;
+    headline = t('This week, regular meals and rest matter most', 'Šonedēļ svarīgākais — regulāras maltītes un atpūta');
+    suggestion = `${t('If you like, try eating every 3–4 hours next week and finding a moment to rest.', 'Ja gribi, nākamnedēļ pamēģini ēst ik 3–4 stundas un atrast brīdi atpūtai.')} ${careDoctorLine(lang)}`;
   }
-  const reflection = reflectFinding ? findingQuestion(reflectFinding, ctx).question : input.care ? 'Kas tev šonedēļ palīdzēja justies labi?' : 'Kas šonedēļ tev palīdzēja visvairāk?';
+  const reflection = reflectFinding
+    ? findingQuestion(reflectFinding, ctx).question
+    : input.care
+      ? t('What helped you feel good this week?', 'Kas tev šonedēļ palīdzēja justies labi?')
+      : t('What helped you most this week?', 'Kas šonedēļ tev palīdzēja visvairāk?');
 
   return { headline, observations: observations.slice(0, 3), suggestion, reflection, aiGenerated: false };
 }
@@ -89,12 +111,12 @@ export function validSummary(out: z.infer<typeof SummarySchema>, input: SummaryI
       [out.suggestion, LIMITS.suggestion],
       [out.reflection, LIMITS.reflection],
     ],
-    { sex: input.sex, care: input.care },
+    { sex: input.sex, care: input.care, lang: input.lang },
   );
   if (issue) return issue;
   // The doctor line is allowed once, in care mode only.
   const all = [out.headline, ...out.observations.map((o) => o.text), out.suggestion, out.reflection].join(' ');
-  const doctor = (all.match(/ārst/gi) ?? []).length;
+  const doctor = (all.match(input.lang === 'en' ? /doctor|physician|\bGP\b/gi : /ārst/gi) ?? []).length;
   if (doctor > (input.care ? 1 : 0)) return 'doctor_mention';
   return {
     headline: out.headline.trim(),
@@ -114,7 +136,11 @@ export const fakeSummaryEngine: SummaryEngine = { weeklySummary: async (input) =
 export function claudeSummaryEngine(client: ClaudeClient, model: string): SummaryEngine {
   return {
     async weeklySummary(input, log) {
-      const task = `Uzraksti nedēļas kopsavilkumu tonī "${input.tone}" par periodu ${input.periodStart}–${input.periodEnd}: virsraksts, 2–3 novērojumi, viens mazs neobligāts ieteikums un viens pārdomu jautājums.`;
+      const task = pick(
+        input.lang,
+        `Write the weekly summary in the "${input.tone}" tone for the period ${input.periodStart}–${input.periodEnd}: a headline, 2–3 observations, one small optional suggestion and one reflection question.`,
+        `Uzraksti nedēļas kopsavilkumu tonī "${input.tone}" par periodu ${input.periodStart}–${input.periodEnd}: virsraksts, 2–3 novērojumi, viens mazs neobligāts ieteikums un viens pārdomu jautājums.`,
+      );
       const data = {
         sex: input.sex,
         tone: input.tone,
@@ -128,7 +154,7 @@ export function claudeSummaryEngine(client: ClaudeClient, model: string): Summar
       try {
         const out = await callStructured(client, model, log, {
           route: 'insights.weekly',
-          system: TONE_SYSTEM,
+          system: toneSystem(input.lang),
           schema: SummarySchema,
           effort: 'medium',
           maxTokens: 8000,

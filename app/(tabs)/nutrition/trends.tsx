@@ -8,6 +8,7 @@ import { Icon } from '@/components/Icon';
 import { Screen } from '@/components/Screen';
 import { ErrorState, Loading } from '@/components/States';
 import { formatNumber } from '@/lib/format';
+import { tr } from '@/lib/i18n';
 import { useToday } from '@/lib/today';
 import { colors, fonts, radius, themed } from '@/theme';
 
@@ -19,7 +20,7 @@ export default function Trends() {
     <View style={styles.header}>
       <BackButton />
       <Text style={styles.title} accessibilityRole="header">
-        Pēdējās 7 dienas
+        {tr('Last 7 days', 'Pēdējās 7 dienas')}
       </Text>
     </View>
   );
@@ -35,36 +36,36 @@ export default function Trends() {
       {header}
       <Card style={styles.card}>
         <View style={styles.head}>
-          <Text style={styles.h2}>Enerģija</Text>
+          <Text style={styles.h2}>{tr('Energy', 'Enerģija')}</Text>
           <Text style={styles.avg}>
-            vidēji <Text style={styles.avgValue}>{formatNumber(s.avgKcal)} kcal</Text>
+            {tr('average', 'vidēji')} <Text style={styles.avgValue}>{formatNumber(s.avgKcal)} kcal</Text>
           </Text>
         </View>
         <BarChart
           values={s.days.map((d) => d.kcal)}
           labels={labels}
           max={kMax}
-          target={{ value: s.targetKcal, label: `mērķis ${formatNumber(s.targetKcal)}` }}
+          target={{ value: s.targetKcal, label: tr(`target ${formatNumber(s.targetKcal)}`, `mērķis ${formatNumber(s.targetKcal)}`) }}
           color={colors.accent}
           highlight={last}
-          accessibilityLabel={`Enerģija 7 dienās: ${s.days.map((d) => `${formatNumber(d.kcal)} kcal`).join(', ')}`}
+          accessibilityLabel={`${tr('Energy over 7 days', 'Enerģija 7 dienās')}: ${s.days.map((d) => `${formatNumber(d.kcal)} kcal`).join(', ')}`}
         />
       </Card>
       <Card style={styles.card}>
         <View style={styles.head}>
-          <Text style={styles.h2}>Olbaltumvielas</Text>
+          <Text style={styles.h2}>{tr('Protein', 'Olbaltumvielas')}</Text>
           <Text style={styles.avg}>
-            vidēji <Text style={styles.avgValue}>{formatNumber(s.avgProteinG)} g</Text>
+            {tr('average', 'vidēji')} <Text style={styles.avgValue}>{formatNumber(s.avgProteinG)} g</Text>
           </Text>
         </View>
         <BarChart
           values={s.days.map((d) => d.proteinG)}
           labels={labels}
           max={pMax}
-          target={{ value: s.targetProteinG, label: `mērķis ${s.targetProteinG} g` }}
+          target={{ value: s.targetProteinG, label: tr(`target ${s.targetProteinG} g`, `mērķis ${s.targetProteinG} g`) }}
           color={colors.accent}
           highlight={last}
-          accessibilityLabel={`Olbaltumvielas 7 dienās: ${s.days.map((d) => `${d.proteinG} g`).join(', ')}`}
+          accessibilityLabel={`${tr('Protein over 7 days', 'Olbaltumvielas 7 dienās')}: ${s.days.map((d) => `${d.proteinG} g`).join(', ')}`}
         />
       </Card>
       {s.insight && (
@@ -73,7 +74,7 @@ export default function Trends() {
           <Text style={styles.insightText}>{s.insight}</Text>
         </View>
       )}
-      <Text style={styles.note}>Šodienas stabiņš vēl aug — diena nav beigusies.</Text>
+      <Text style={styles.note}>{tr("Today's bar is still growing — the day isn't over yet.", 'Šodienas stabiņš vēl aug — diena nav beigusies.')}</Text>
     </Screen>
   );
 }

@@ -13,11 +13,17 @@ import { Icon } from '@/components/Icon';
 import { Screen } from '@/components/Screen';
 import { ErrorState, Loading } from '@/components/States';
 import { formatNumber } from '@/lib/format';
+import { getLang, loc, tr } from '@/lib/i18n';
 import { useToday } from '@/lib/today';
-import { MEAL_LABEL } from '@shared/nutrition';
+import { mealLabel } from '@shared/nutrition';
 import { colors, fonts, type, themed } from '@/theme';
 
-const DIET_LABEL = { any: 'bez ierobežojumiem', vegetarian: 'veģetārs', vegan: 'vegāns', pescatarian: 'peskatārs' } as const;
+const DIET_LABEL = {
+  any: { en: 'no restrictions', lv: 'bez ierobežojumiem' },
+  vegetarian: { en: 'vegetarian', lv: 'veģetārs' },
+  vegan: { en: 'vegan', lv: 'vegāns' },
+  pescatarian: { en: 'pescatarian', lv: 'peskatārs' },
+} as const;
 
 /** Receptes tavam mērķim (Pro): ideas that fit what is left of today and the food preferences. */
 export default function Recipes() {
@@ -31,7 +37,7 @@ export default function Recipes() {
         <BackButton />
       </View>
       <Text style={styles.h1} accessibilityRole="header">
-        Receptes tavam mērķim
+        {tr('Recipes for your goal', 'Receptes tavam mērķim')}
       </Text>
     </View>
   );
@@ -39,14 +45,19 @@ export default function Recipes() {
     return (
       <Screen>
         {header}
-        <Text style={type.secondary}>Idejas nākamajai maltītei, kas papildina to, kas šodien vēl noderētu. Pieejamas ar ZestWell Pro.</Text>
-        <Button label="Uzzināt par Pro" onPress={() => router.push('/me/pro')} />
+        <Text style={type.secondary}>
+          {tr(
+            'Ideas for your next meal that add what would still be useful today. Available with ZestWell Pro.',
+            'Idejas nākamajai maltītei, kas papildina to, kas šodien vēl noderētu. Pieejamas ar ZestWell Pro.',
+          )}
+        </Text>
+        <Button label={tr('Learn about Pro', 'Uzzināt par Pro')} onPress={() => router.push('/me/pro')} />
       </Screen>
     );
   }
-  if (r.isPending) return <Screen>{header}<Loading label="Meklēju idejas…" /></Screen>;
+  if (r.isPending) return <Screen>{header}<Loading label={tr('Looking for ideas…', 'Meklēju idejas…')} /></Screen>;
   if (r.isError) {
-    if (r.error instanceof ApiError && r.error.status === 402) return <Screen>{header}<Button label="Uzzināt par Pro" onPress={() => router.push('/me/pro')} /></Screen>;
+    if (r.error instanceof ApiError && r.error.status === 402) return <Screen>{header}<Button label={tr('Learn about Pro', 'Uzzināt par Pro')} onPress={() => router.push('/me/pro')} /></Screen>;
     return <ErrorState onRetry={() => r.refetch()} />;
   }
   const prefs = me.data!.preferences;
@@ -54,17 +65,24 @@ export default function Recipes() {
     <Screen testID="recipes">
       {header}
       <Text style={type.secondary}>
-        {MEAL_LABEL[r.data.mealType]} · {DIET_LABEL[prefs.diet]}
-        {prefs.avoid.length ? ` · bez ${prefs.avoid.length} produktu grupām` : ''}
+        {mealLabel(r.data.mealType, getLang())} · {loc(DIET_LABEL[prefs.diet])}
+        {prefs.avoid.length
+          ? tr(` · without ${prefs.avoid.length} ${prefs.avoid.length === 1 ? 'food group' : 'food groups'}`, ` · bez ${prefs.avoid.length} produktu grupām`)
+          : ''}
       </Text>
       <Pressable onPress={() => router.push('/me/preferences')} accessibilityRole="link" style={{ minHeight: 32, justifyContent: 'center' }}>
-        <Text style={type.link}>Mainīt ēšanas paradumus</Text>
+        <Text style={type.link}>{tr('Change food preferences', 'Mainīt ēšanas paradumus')}</Text>
       </Pressable>
-      {r.data.recipes.length === 0 && <Text style={type.secondary}>Šobrīd nav piemērotu ideju. Pamēģini vēlāk.</Text>}
+      {r.data.recipes.length === 0 && <Text style={type.secondary}>{tr('No suitable ideas right now. Try again later.', 'Šobrīd nav piemērotu ideju. Pamēģini vēlāk.')}</Text>}
       {r.data.recipes.map((x) => (
         <RecipeCard key={x.id} recipe={x} date={date} />
       ))}
-      <Text style={type.caption}>Ja tev ir alerģija vai nepanesamība, vienmēr pārbaudi produktu sastāvu. Uzturvērtības ir aptuvenas.</Text>
+      <Text style={type.caption}>
+        {tr(
+          'If you have an allergy or intolerance, always check the ingredients of each product. Nutrition values are approximate.',
+          'Ja tev ir alerģija vai nepanesamība, vienmēr pārbaudi produktu sastāvu. Uzturvērtības ir aptuvenas.',
+        )}
+      </Text>
       <AiLabel ai={r.data.aiGenerated} />
     </Screen>
   );
@@ -90,25 +108,34 @@ function RecipeCard({ recipe, date }: { recipe: Recipe; date: string }) {
         </View>
         <Text style={styles.why}>{recipe.why}</Text>
         <Text style={type.caption}>
-          {recipe.minutes} min · {formatNumber(n.kcal)} kcal · {Math.round(n.proteinG)} g olb. · {Math.round(n.fibreG)} g šķiedrv. porcijā
+          {recipe.minutes} min · {formatNumber(n.kcal)} kcal ·{' '}
+          {tr(
+            `${Math.round(n.proteinG)} g protein · ${Math.round(n.fibreG)} g fibre per serving`,
+            `${Math.round(n.proteinG)} g olb. · ${Math.round(n.fibreG)} g šķiedrv. porcijā`,
+          )}
         </Text>
       </Pressable>
       {open && (
         <View style={{ gap: 10 }}>
-          <Text style={styles.sub}>Sastāvdaļas ({recipe.servings} {recipe.servings === 1 ? 'porcija' : 'porcijas'})</Text>
+          <Text style={styles.sub}>
+            {tr(
+              `Ingredients (${recipe.servings} ${recipe.servings === 1 ? 'serving' : 'servings'})`,
+              `Sastāvdaļas (${recipe.servings} ${recipe.servings === 1 ? 'porcija' : 'porcijas'})`,
+            )}
+          </Text>
           {recipe.ingredients.map((i) => (
             <View key={i.name} style={styles.ing}>
               <Text style={[styles.body, { flex: 1 }]}>{i.name}</Text>
               <Text style={styles.body}>{i.amount}</Text>
             </View>
           ))}
-          <Text style={styles.sub}>Pagatavošana</Text>
+          <Text style={styles.sub}>{tr('Method', 'Pagatavošana')}</Text>
           {recipe.steps.map((st, k) => (
             <Text key={k} style={styles.body}>
               {k + 1}. {st}
             </Text>
           ))}
-          <Button label="Pievienot kā maltīti" size="md" icon="plus" onPress={() => log.mutate()} loading={log.isPending} />
+          <Button label={tr('Add as a meal', 'Pievienot kā maltīti')} size="md" icon="plus" onPress={() => log.mutate()} loading={log.isPending} />
         </View>
       )}
     </Card>

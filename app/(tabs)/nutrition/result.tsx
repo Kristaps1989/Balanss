@@ -13,10 +13,11 @@ import { Icon } from '@/components/Icon';
 import { Slider } from '@/components/Slider';
 import { confirmLogged } from '@/components/Toast';
 import { formatNumber, grams as fmtGrams, plural } from '@/lib/format';
+import { getLang, tr } from '@/lib/i18n';
 import { useMealDraft, type DraftItem } from '@/lib/mealDraft';
 import { portionMax } from '@/lib/portion';
 import { useToday } from '@/lib/today';
-import { MEAL_LABEL, MEAL_ORDER, itemsTotals, scale } from '@shared/nutrition';
+import { MEAL_ORDER, itemsTotals, mealLabel, scale } from '@shared/nutrition';
 import { colors, fonts, radius, type, themed } from '@/theme';
 
 /** Foto · rezultāts (prototype: Food-Result.dc.html). */
@@ -51,9 +52,9 @@ export default function Result() {
   const title =
     draft.source === 'photo'
       ? n
-        ? `Atpazinu ${n} ${plural(n, 'produktu', 'produktus')}`
-        : 'Neatpazinu ēdienu'
-      : 'Pārbaudi un saglabā';
+        ? tr(`I found ${n} ${plural(n, 'food', 'foods')}`, `Atpazinu ${n} ${plural(n, 'produktu', 'produktus')}`)
+        : tr("I couldn't spot any food", 'Neatpazinu ēdienu')
+      : tr('Check and save', 'Pārbaudi un saglabā');
 
   return (
     <View style={styles.root} testID="result">
@@ -63,11 +64,12 @@ export default function Result() {
           <View style={{ position: 'absolute', left: 16, top: insets.top + 12 }}>
             <IconButton
               icon="back"
-              label="Atpakaļ uz kameru"
+              label={draft.source === 'text' ? tr('Back', 'Atpakaļ') : tr('Back to the camera', 'Atpakaļ uz kameru')}
               color={colors.white}
               bg="rgba(0,0,0,0.45)"
               size={20}
-              onPress={() => router.replace('/nutrition/camera')}
+              // A typed list did not come from the camera: go back to where it was opened.
+              onPress={() => (draft.source === 'text' ? router.back() : router.replace('/nutrition/camera'))}
             />
           </View>
         </View>
@@ -79,15 +81,15 @@ export default function Result() {
             <Pressable
               onPress={() => setPickType((v) => !v)}
               accessibilityRole="button"
-              accessibilityLabel={`Maltīte: ${MEAL_LABEL[draft.type]}. Mainīt`}
+              accessibilityLabel={tr(`Meal: ${mealLabel(draft.type, getLang())}. Change`, `Maltīte: ${mealLabel(draft.type, getLang())}. Mainīt`)}
               style={styles.typeBtn}>
-              <Text style={styles.typeText}>{MEAL_LABEL[draft.type]}</Text>
+              <Text style={styles.typeText}>{mealLabel(draft.type, getLang())}</Text>
               <Icon name="chevron" color={colors.ink} size={16} />
             </Pressable>
           </View>
           {pickType && (
             <Segmented<MealType>
-              options={MEAL_ORDER.map((t) => ({ value: t, label: MEAL_LABEL[t] }))}
+              options={MEAL_ORDER.map((t) => ({ value: t, label: mealLabel(t, getLang()) }))}
               value={draft.type}
               onChange={(t) => {
                 draft.setType(t);
@@ -96,14 +98,16 @@ export default function Result() {
             />
           )}
           {n === 0 && draft.source === 'photo' && (
-            <Text style={type.secondary}>Fotoattēlā neredzēju ēdienu. Pamēģini vēlreiz vai pievieno produktus ar tekstu.</Text>
+            <Text style={type.secondary}>
+              {tr("I couldn't see any food in the photo. Try again or add the foods as text.", 'Fotoattēlā neredzēju ēdienu. Pamēģini vēlreiz vai pievieno produktus ar tekstu.')}
+            </Text>
           )}
           {items.map((it) => (
             <ItemCard key={it.key} item={it} />
           ))}
           <Pressable onPress={() => router.push('/food-add?mode=append')} accessibilityRole="button" style={styles.addMissing}>
             <Icon name="plus" color={colors.text2} size={18} />
-            <Text style={styles.addMissingText}>Pievienot, ko nepamanīju</Text>
+            <Text style={styles.addMissingText}>{tr("Add what I didn't spot", 'Pievienot, ko nepamanīju')}</Text>
           </Pressable>
         </View>
       </ScrollView>
@@ -113,14 +117,17 @@ export default function Result() {
             <Text style={styles.totalKcal} testID="result-total">
               {formatNumber(totals.kcal)} kcal
             </Text>{' '}
-            kopā
+            {tr('in total', 'kopā')}
           </Text>
           <Text style={styles.totalsText}>
-            olb. {Math.round(totals.proteinG)} g · ogļh. {Math.round(totals.carbsG)} g · tauki {Math.round(totals.fatG)} g · kalcijs ~{formatNumber(totals.calciumMg ?? 0)} mg
+            {tr(
+              `protein ${Math.round(totals.proteinG)} g · carbs ${Math.round(totals.carbsG)} g · fat ${Math.round(totals.fatG)} g · calcium ~${formatNumber(totals.calciumMg ?? 0)} mg`,
+              `olb. ${Math.round(totals.proteinG)} g · ogļh. ${Math.round(totals.carbsG)} g · tauki ${Math.round(totals.fatG)} g · kalcijs ~${formatNumber(totals.calciumMg ?? 0)} mg`,
+            )}
           </Text>
         </View>
-        {save.isError && <Text style={styles.error}>Neizdevās saglabāt. Mēģini vēlreiz.</Text>}
-        <Button label="Saglabāt" variant="accent" onPress={() => save.mutate()} loading={save.isPending} disabled={!items.some((i) => i.grams > 0)} testID="save-meal" />
+        {save.isError && <Text style={styles.error}>{tr("Couldn't save. Please try again.", 'Neizdevās saglabāt. Mēģini vēlreiz.')}</Text>}
+        <Button label={tr('Save', 'Saglabāt')} variant="accent" onPress={() => save.mutate()} loading={save.isPending} disabled={!items.some((i) => i.grams > 0)} testID="save-meal" />
       </View>
     </View>
   );
@@ -145,17 +152,17 @@ function ItemCard({ item }: { item: DraftItem }) {
       <View style={{ flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between' }}>
         <Text style={styles.itemMeta}>
           {item.portionLabel ? `${item.portionLabel} · ` : ''}
-          {fmtGrams(item.grams)} g · {Math.round(t.proteinG)} g olb.{unsure ? ' · aptuveni' : ''}
+          {fmtGrams(item.grams)} g · {Math.round(t.proteinG)} {tr('g protein', 'g olb.')}{unsure ? tr(' · approx.', ' · aptuveni') : ''}
         </Text>
-        <Pressable onPress={() => remove(item.key)} accessibilityRole="button" accessibilityLabel={`Noņemt: ${item.name}`} hitSlop={8} style={styles.remove}>
+        <Pressable onPress={() => remove(item.key)} accessibilityRole="button" accessibilityLabel={tr(`Remove: ${item.name}`, `Noņemt: ${item.name}`)} hitSlop={8} style={styles.remove}>
           <Icon name="close" color={colors.caption} size={16} />
         </Pressable>
       </View>
       <View style={styles.sliderRow}>
-        <RoundButton icon="minus" label={`Mazāk: ${item.name}, −10 g`} onPress={() => nudge(-10)} />
+        <RoundButton icon="minus" label={tr(`Less: ${item.name}, −10 g`, `Mazāk: ${item.name}, −10 g`)} onPress={() => nudge(-10)} />
         <View style={{ flex: 1 }}>
           <Slider
-            label={`Porcija: ${item.name}`}
+            label={tr(`Portion: ${item.name}`, `Porcija: ${item.name}`)}
             value={item.grams}
             min={0}
             max={max}
@@ -164,11 +171,11 @@ function ItemCard({ item }: { item: DraftItem }) {
             testID="portion-slider"
           />
         </View>
-        <RoundButton icon="plus" label={`Vairāk: ${item.name}, +10 g`} onPress={() => nudge(10)} />
+        <RoundButton icon="plus" label={tr(`More: ${item.name}, +10 g`, `Vairāk: ${item.name}, +10 g`)} onPress={() => nudge(10)} />
       </View>
       {unsure && (
         <View style={styles.unsure}>
-          <Text style={styles.unsureTitle}>{item.name} atpazinu neskaidri — precizē?</Text>
+          <Text style={styles.unsureTitle}>{tr(`I'm not quite sure about ${item.name} — which is it?`, `${item.name} atpazinu neskaidri — precizē?`)}</Text>
           <View style={{ flexDirection: 'row', gap: 6, flexWrap: 'wrap' }}>
             {item.alternatives.map((a) => (
               <Pressable

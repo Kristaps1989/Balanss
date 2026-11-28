@@ -2,7 +2,7 @@ import type { FastifyPluginAsync, FastifyReply } from 'fastify';
 
 import { SITE_FONTS } from './fonts';
 import { FONT_WEIGHTS, faviconSvg, layout } from './layout';
-import { PAGES, notFoundBody } from './pages';
+import { PAGES, alternates, notFoundBody } from './pages';
 
 /**
  * Public website on the web domain (PUBLIC_WEB_URL, e.g. https://zestwell.app). The same Railway
@@ -26,8 +26,9 @@ function html(reply: FastifyReply, body: string, status = 200) {
     .send(body);
 }
 
+/** English, with a link to both home pages: an unknown path does not say which language the visitor reads. */
 export function renderNotFound(webUrl: string): string {
-  return layout({ title: 'Lapa nav atrasta', description: 'Šāda lapa nav atrasta.', path: '/404', body: notFoundBody(), webUrl });
+  return layout({ lang: 'en', title: 'Page not found', description: 'This page was not found.', path: '/404', body: notFoundBody(), webUrl });
 }
 
 export const siteRoutes: FastifyPluginAsync = async (app) => {
@@ -36,7 +37,16 @@ export const siteRoutes: FastifyPluginAsync = async (app) => {
   const onSite = { constraints: { host } };
 
   for (const page of PAGES) {
-    const rendered = layout({ ...page, webUrl, body: page.body() });
+    const rendered = layout({
+      lang: page.lang,
+      title: page.title,
+      description: page.description,
+      path: page.path,
+      alternates: alternates(page),
+      home: page.key === 'home',
+      body: page.body(),
+      webUrl,
+    });
     app.get(page.path, onSite, async (_req, reply) => html(reply, rendered));
   }
 
@@ -55,8 +65,17 @@ export const siteRoutes: FastifyPluginAsync = async (app) => {
   app.get('/robots.txt', onSite, async (_req, reply) =>
     reply.header('Content-Type', 'text/plain; charset=utf-8').send(`User-agent: *\nAllow: /\nSitemap: ${webUrl}/sitemap.xml\n`),
   );
-  const sitemap = `<?xml version="1.0" encoding="UTF-8"?>\n<urlset xmlns="http://www.sitemaps.org/schemas/sitemap/0.9">\n${PAGES.map(
-    (p) => `  <url><loc>${webUrl}${p.path}</loc></url>`,
+  // Every page of both languages, each with its translations (hreflang), as search engines expect.
+  const sitemap = `<?xml version="1.0" encoding="UTF-8"?>\n<urlset xmlns="http://www.sitemaps.org/schemas/sitemap/0.9" xmlns:xhtml="http://www.w3.org/1999/xhtml">\n${PAGES.map(
+    (p) => {
+      const alt = alternates(p);
+      const links = [
+        ['en', alt.en],
+        ['lv', alt.lv],
+        ['x-default', alt.en],
+      ].map(([hreflang, path]) => `<xhtml:link rel="alternate" hreflang="${hreflang}" href="${webUrl}${path}"/>`);
+      return `  <url><loc>${webUrl}${p.path}</loc>${links.join('')}</url>`;
+    },
   ).join('\n')}\n</urlset>\n`;
   app.get('/sitemap.xml', onSite, async (_req, reply) => reply.header('Content-Type', 'application/xml; charset=utf-8').send(sitemap));
 };

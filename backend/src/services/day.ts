@@ -18,6 +18,7 @@ import type {
   WorkoutType,
 } from '../../../shared/api';
 import { addDays, lastNDates, mondayOf } from '../../../shared/dates';
+import type { Lang, Loc } from '../../../shared/i18n';
 import { effectiveTone, toneModifiers } from '../../../shared/personality';
 import { computeSleepWindow, eveningMinutes, sleepScore } from '../../../shared/sleep';
 import { withDefaults } from '../../../shared/targets';
@@ -49,22 +50,31 @@ import { DEFAULT_PREFERENCES } from './users';
 
 const progress = (value: number, target: number): Progress => ({ value, target });
 
-export const WORKOUT_NAME: Record<WorkoutType, string> = {
-  walk: 'Pastaiga',
-  nordic_walk: 'Nūjošana',
-  run: 'Skriešana',
-  bike: 'Riteņbraukšana',
-  yoga: 'Joga',
-  strength: 'Spēka treniņš',
-  swim: 'Peldēšana',
-  other: 'Aktivitāte',
+const WORKOUT_NAMES: Record<WorkoutType, Loc> = {
+  walk: { en: 'Walk', lv: 'Pastaiga' },
+  nordic_walk: { en: 'Nordic walking', lv: 'Nūjošana' },
+  run: { en: 'Run', lv: 'Skriešana' },
+  bike: { en: 'Cycling', lv: 'Riteņbraukšana' },
+  yoga: { en: 'Yoga', lv: 'Joga' },
+  strength: { en: 'Strength training', lv: 'Spēka treniņš' },
+  swim: { en: 'Swim', lv: 'Peldēšana' },
+  other: { en: 'Activity', lv: 'Aktivitāte' },
 };
 
-export function toWorkout(w: WorkoutRow): Workout {
+/** Default name of a workout of this type, in the user's language. */
+export const workoutName = (type: WorkoutType, lang: Lang): string => WORKOUT_NAMES[type][lang];
+
+/**
+ * A workout's name is stored when it is created (the default for its type, in the language
+ * of that moment). A stored default is shown in the user's current language instead.
+ */
+export function toWorkout(w: WorkoutRow, lang: Lang): Workout {
+  const names = WORKOUT_NAMES[w.type as WorkoutType];
+  const isDefault = !!names && (w.name === names.en || w.name === names.lv);
   return {
     id: w.id,
     type: w.type as WorkoutType,
-    name: w.name,
+    name: isDefault ? names[lang] : w.name,
     startedAt: w.startedAt.toISOString(),
     durationMin: w.durationMin,
     kcal: w.kcal,
@@ -160,11 +170,15 @@ export async function movementOverview(db: Db, user: UserRow, date: string, days
     .where(and(eq(workouts.userId, user.id), gte(workouts.startedAt, from), lte(workouts.startedAt, new Date(`${addDays(date, 1)}T12:00:00Z`))))
     .orderBy(desc(workouts.startedAt));
   return {
-    today: { steps: progress(today?.steps ?? 0, user.targets.steps), activeKcal: today?.activeKcal ?? 0 },
+    today: {
+      steps: progress(today?.steps ?? 0, user.targets.steps),
+      activeKcal: today?.activeKcal ?? 0,
+      activeKcalTarget: withDefaults(user.targets, user.profile).activeKcal,
+    },
     days: dates.map((d) => ({ date: d, steps: byDate.get(d)?.steps ?? 0 })),
     restingHr: { today: today?.restingHr ?? null, series: dates.map((d) => byDate.get(d)?.restingHr ?? null) },
     hrv: { today: today?.hrvMs ?? null, series: dates.map((d) => byDate.get(d)?.hrvMs ?? null) },
-    workouts: wRows.map(toWorkout),
+    workouts: wRows.map((w) => toWorkout(w, user.lang)),
     source: user.devices.source,
     devices: user.devices.devices,
   };
@@ -217,6 +231,7 @@ export async function buildDay(db: Db, config: Config, user: UserRow, date: stri
     movement: {
       steps: progress(health?.steps ?? 0, t.steps),
       activeKcal: health?.activeKcal ?? 0,
+      activeKcalTarget: t.activeKcal,
       restingHr: health?.restingHr ?? null,
       hrvMs: health?.hrvMs ?? null,
       source: (health?.source as HealthSource | undefined) ?? user.devices.source,
@@ -287,6 +302,7 @@ export async function buildToneInput(
   const lastWeek = nights.filter((n) => n.date > addDays(date, -7));
   return {
     date,
+    lang: user.lang,
     sex: user.profile.sex,
     ...userTone(user, personality),
     nutrition: day.nutrition,
@@ -311,5 +327,5 @@ export async function buildToneInput(
 }
 
 export function trendsInput(user: UserRow, personality: PersonalityRow | null, stats: Omit<NutritionStats, 'insight'>, care: boolean): TrendsInput {
-  return { ...userTone(user, personality), sex: user.profile.sex, care, preferences: user.preferences ?? DEFAULT_PREFERENCES, ...stats };
+  return { lang: user.lang, ...userTone(user, personality), sex: user.profile.sex, care, preferences: user.preferences ?? DEFAULT_PREFERENCES, ...stats };
 }

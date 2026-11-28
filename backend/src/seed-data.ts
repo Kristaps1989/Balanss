@@ -246,8 +246,8 @@ export async function seedIlze(db: Db, today: string, now: Date = new Date()): P
     answers: SAMPLE_ANSWERS,
     scores,
     levels,
-    styleName: styleName(levels, ILZE_PROFILE.sex),
-    styleDescription: styleDescription(levels),
+    styleName: styleName(levels, ILZE_PROFILE.sex, 'lv'),
+    styleDescription: styleDescription(levels, 'lv'),
     testedAt,
     retestFrom: isoDate(retestFrom(testedAt)),
   });
@@ -368,7 +368,7 @@ export async function seedIlze(db: Db, today: string, now: Date = new Date()): P
     strength: 0.47,
     data: { inWindow: 2, of: 7, start: '23:00', end: '23:30' },
   };
-  const lastQ = findingQuestion(lastWeekFinding, { tone: 'plan', care: false, preferences: { diet: 'any', avoid: [] } });
+  const lastQ = findingQuestion(lastWeekFinding, { lang: 'lv', tone: 'plan', care: false, preferences: { diet: 'any', avoid: [] } });
   await db.insert(weeklyQuestions).values({
     userId,
     week: lastWeek,

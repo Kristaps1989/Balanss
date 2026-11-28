@@ -31,7 +31,7 @@ export const ItemSchema = z.object({
 
 export const MealType = z.enum(['breakfast', 'lunch', 'snack', 'dinner']);
 export const MealSource = z.enum(['photo', 'text', 'barcode', 'favourite', 'manual']);
-export const HealthSource = z.enum(['apple_health', 'health_connect', 'manual']);
+export const HealthSource = z.enum(['apple_health', 'health_connect', 'phone', 'manual']);
 export const WorkoutType = z.enum(['walk', 'nordic_walk', 'run', 'bike', 'yoga', 'strength', 'swim', 'other']);
 export const ToneStyle = z.enum(['plan', 'novelty', 'gentle', 'neutral']);
 
@@ -60,6 +60,7 @@ export const TargetsPatch = z
     waterMl: z.number().int().min(500).max(6000),
     steps: z.number().int().min(0).max(60000),
     sleepMin: z.number().int().min(240).max(720),
+    activeKcal: z.number().int().min(50).max(3000),
   })
   .partial()
   .strict();

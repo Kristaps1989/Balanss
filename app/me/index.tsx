@@ -10,23 +10,39 @@ import { confirm } from '@/components/Confirm';
 import { Segmented, Toggle } from '@/components/Controls';
 import { BackButton } from '@/components/Header';
 import { Icon } from '@/components/Icon';
+import { LangSwitch } from '@/components/LangSwitch';
 import { Screen } from '@/components/Screen';
 import { ErrorState, Loading } from '@/components/States';
 import { TraitBars } from '@/components/TraitBars';
 import { signOutProviders } from '@/lib/auth';
 import { openDownload } from '@/lib/download';
-import { duration, formatNumber, litres, monthYear } from '@/lib/format';
-import { THEME_PREFS, useThemeStore } from '@/lib/theme';
+import { duration, formatNumber, litres, monthYear, plural } from '@/lib/format';
+import { loc, tr } from '@/lib/i18n';
+import { themePrefs, useThemeStore } from '@/lib/theme';
 import { colors, fonts, radius, type, themed } from '@/theme';
+import type { Loc } from '@shared/i18n';
+import { PERSONALITY_ITEMS } from '@shared/personality';
 
-const REMINDERS: { key: keyof Pick<Reminders, 'water' | 'food' | 'move' | 'sleepWindow'>; label: string }[] = [
-  { key: 'water', label: 'Ūdens' },
-  { key: 'food', label: 'Maltīšu ieraksti' },
-  { key: 'move', label: 'Kustība' },
-  { key: 'sleepWindow', label: 'Miega logs' },
+const REMINDERS: { key: keyof Pick<Reminders, 'water' | 'food' | 'move' | 'sleepWindow'>; label: Loc }[] = [
+  { key: 'water', label: { en: 'Water', lv: 'Ūdens' } },
+  { key: 'food', label: { en: 'Meal logging', lv: 'Maltīšu ieraksti' } },
+  { key: 'move', label: { en: 'Movement', lv: 'Kustība' } },
+  { key: 'sleepWindow', label: { en: 'Sleep window', lv: 'Miega logs' } },
 ];
 
-const GOAL_LABEL = { health: 'veselība', fit: 'forma', weight: 'svars', routine: 'rutīna' } as const;
+const GOAL_LABEL: Record<'health' | 'fit' | 'weight' | 'routine', Loc> = {
+  health: { en: 'health', lv: 'veselība' },
+  fit: { en: 'fitness', lv: 'forma' },
+  weight: { en: 'weight', lv: 'svars' },
+  routine: { en: 'routine', lv: 'rutīna' },
+};
+
+const DIET_LABEL: Record<'any' | 'vegetarian' | 'vegan' | 'pescatarian', Loc> = {
+  any: { en: 'I eat everything', lv: 'Ēdu visu' },
+  vegetarian: { en: 'Vegetarian', lv: 'Veģetārs' },
+  vegan: { en: 'Vegan', lv: 'Vegāns' },
+  pescatarian: { en: 'Pescatarian', lv: 'Peskatārs' },
+};
 
 /** Es (prototype: Me.dc.html). */
 export default function MeScreen() {
@@ -55,8 +71,10 @@ export default function MeScreen() {
   const pers = m.personality;
   const canRetest = !pers || new Date(pers.retestFrom) <= new Date();
   const weightGoal =
-    p.goals.includes('weight') && p.goalWeightKg ? `Vēlamais svars ${formatNumber(p.goalWeightKg)} kg` : null;
-  const goalText = [weightGoal, ...p.goals.filter((g) => g !== 'weight').map((g) => GOAL_LABEL[g])].filter(Boolean).join(' · ') || '—';
+    p.goals.includes('weight') && p.goalWeightKg
+      ? tr(`Desired weight ${formatNumber(p.goalWeightKg)} kg`, `Vēlamais svars ${formatNumber(p.goalWeightKg)} kg`)
+      : null;
+  const goalText = [weightGoal, ...p.goals.filter((g) => g !== 'weight').map((g) => loc(GOAL_LABEL[g]))].filter(Boolean).join(' · ') || '—';
   const sourceName = m.devices.source === 'health_connect' ? 'Health Connect' : m.devices.source === 'apple_health' ? 'Apple Health' : null;
 
   return (
@@ -64,14 +82,14 @@ export default function MeScreen() {
       <View style={{ marginLeft: -10, marginBottom: -6 }}>
         <BackButton />
       </View>
-      <Pressable onPress={() => router.push('/me/basics')} accessibilityRole="button" accessibilityLabel="Labot profilu" style={styles.head}>
+      <Pressable onPress={() => router.push('/me/basics')} accessibilityRole="button" accessibilityLabel={tr('Edit profile', 'Labot profilu')} style={styles.head}>
         <View style={styles.avatar}>
           <Text style={styles.avatarText}>{(p.firstName || '?').charAt(0).toUpperCase()}</Text>
         </View>
         <View style={{ flex: 1 }}>
-          <Text style={styles.name}>{p.firstName || 'Profils'}</Text>
+          <Text style={styles.name}>{p.firstName || tr('Profile', 'Profils')}</Text>
           <Text style={type.secondary}>
-            {p.age} gadi · {p.heightCm} cm · {formatNumber(p.weightKg, Number.isInteger(p.weightKg) ? 0 : 1)} kg
+            {tr(`${p.age} years`, `${p.age} gadi`)} · {p.heightCm} cm · {formatNumber(p.weightKg, Number.isInteger(p.weightKg) ? 0 : 1)} kg
           </Text>
         </View>
         <Icon name="edit" color={colors.caption} size={20} />
@@ -79,128 +97,161 @@ export default function MeScreen() {
 
       <Card style={styles.card}>
         <View style={styles.cardHead}>
-          <Text style={type.section}>Personības profils</Text>
+          <Text style={type.section}>{tr('Personality profile', 'Personības profils')}</Text>
           {pers && <Text style={type.caption}>{pers.styleName}</Text>}
         </View>
         {pers ? (
           <>
-            <Pressable onPress={() => router.push('/me/personality')} accessibilityRole="button" accessibilityLabel="Skatīt personības profilu">
+            <Pressable onPress={() => router.push('/me/personality')} accessibilityRole="button" accessibilityLabel={tr('View personality profile', 'Skatīt personības profilu')}>
               <TraitBars personality={pers} short />
             </Pressable>
             <Pressable onPress={() => router.push('/me/tone')} accessibilityRole="button" style={styles.toneLink}>
-              <Text style={styles.toneLinkText}>Tie paši dati, cits tonis</Text>
+              <Text style={styles.toneLinkText}>{tr('Same data, different tone', 'Tie paši dati, cits tonis')}</Text>
               <Icon name="chevron" color={colors.accentDeep} size={20} />
             </Pressable>
             <View style={styles.rowToggle}>
               <View style={{ flex: 1 }}>
-                <Text style={styles.rowTitle}>Atgriezties uz neitrālu toni</Text>
-                <Text style={type.secondary}>Ieteikumi bez personības pielāgojuma</Text>
+                <Text style={styles.rowTitle}>{tr('Go back to a neutral tone', 'Atgriezties uz neitrālu toni')}</Text>
+                <Text style={type.secondary}>{tr('Tips without the personality fit', 'Ieteikumi bez personības pielāgojuma')}</Text>
               </View>
               <Toggle
                 value={m.tonePreference === 'neutral'}
                 onChange={(v) => setTone.mutate(v ? 'neutral' : 'auto')}
-                label="Neitrāls tonis"
+                label={tr('Neutral tone', 'Neitrāls tonis')}
                 testID="neutral-toggle"
               />
             </View>
             {canRetest ? (
               <Pressable onPress={() => router.push('/me/personality-test')} accessibilityRole="button" style={styles.inline}>
                 <Icon name="clock" color={colors.accentText} size={18} />
-                <Text style={[type.link]}>Atkārtot testu</Text>
+                <Text style={[type.link]}>{tr('Retake the test', 'Atkārtot testu')}</Text>
               </Pressable>
             ) : (
               <View style={styles.inline}>
                 <Icon name="clock" color={colors.caption} size={18} />
-                <Text style={type.caption}>Atkārtot testu varēsi no {monthYear(pers.retestFrom)}</Text>
+                <Text style={type.caption}>
+                  {tr(`You can retake the test from ${monthYear(pers.retestFrom)}`, `Atkārtot testu varēsi no ${monthYear(pers.retestFrom)}`)}
+                </Text>
               </View>
             )}
           </>
         ) : (
           <>
-            <Text style={type.secondary}>Profila nav — ieteikumi ir neitrālā tonī. 2 minūtes, 20 apgalvojumi, un tie pielāgosies tev.</Text>
+            <Text style={type.secondary}>
+              {tr(
+                `No profile yet, so tips come in a neutral tone. 1 minute, ${PERSONALITY_ITEMS.length} statements, and they will fit you.`,
+                `Profila nav — ieteikumi ir neitrālā tonī. 1 minūte, ${PERSONALITY_ITEMS.length} apgalvojumi, un tie pielāgosies tev.`,
+              )}
+            </Text>
             <Pressable
               onPress={async () => {
                 const ok = await confirm({
-                  title: 'Uzzināt savu stilu?',
-                  message: 'Atļauju izmantot rezultātu ieteikumu pielāgošanai. To var mainīt vai dzēst jebkurā brīdī. Šis nav klīnisks vai diagnostisks tests.',
-                  confirmLabel: 'Piekrītu, sākt',
+                  title: tr('Find out your style?', 'Uzzināt savu stilu?'),
+                  message: tr(
+                    'I allow my result to be used to tailor my tips. This can be changed or deleted at any time. This is not a clinical or diagnostic test.',
+                    'Atļauju izmantot rezultātu ieteikumu pielāgošanai. To var mainīt vai dzēst jebkurā brīdī. Šis nav klīnisks vai diagnostisks tests.',
+                  ),
+                  confirmLabel: tr('I agree, start', 'Piekrītu, sākt'),
                 });
                 if (ok) router.push('/me/personality-test');
               }}
               accessibilityRole="button"
               style={styles.toneLink}>
-              <Text style={styles.toneLinkText}>Uzzināt savu stilu</Text>
+              <Text style={styles.toneLinkText}>{tr('Find out your style', 'Uzzināt savu stilu')}</Text>
               <Icon name="chevron" color={colors.accentDeep} size={20} />
             </Pressable>
           </>
         )}
       </Card>
 
-      <Section title="Mērķi" onPress={() => router.push('/me/goals')} actionLabel="Labot">
-        <KV k="Mērķi" v={goalText} />
-        <KV k="Enerģija" v={`${formatNumber(m.targets.kcal)} kcal`} />
-        <KV k="Olbaltumvielas" v={`${m.targets.proteinG} g`} />
-        <KV k="Ūdens · soļi · miegs" v={`${litres(m.targets.waterMl)} · ${formatNumber(m.targets.steps)} · ${duration(m.targets.sleepMin)}`} />
-      </Section>
-
-      <Section title="Ēšanas paradumi" onPress={() => router.push('/me/preferences')} actionLabel="Mainīt">
+      <Section title={tr('Goals', 'Mērķi')} onPress={() => router.push('/me/goals')} actionLabel={tr('Edit', 'Labot')}>
+        <KV k={tr('Goals', 'Mērķi')} v={goalText} />
+        <KV k={tr('Energy', 'Enerģija')} v={`${formatNumber(m.targets.kcal)} kcal`} />
+        <KV k={tr('Protein', 'Olbaltumvielas')} v={`${m.targets.proteinG} g`} />
         <KV
-          k="Uzturs"
-          v={{ any: 'Ēdu visu', vegetarian: 'Veģetārs', vegan: 'Vegāns', pescatarian: 'Peskatārs' }[m.preferences.diet]}
+          k={tr('Water · steps · sleep', 'Ūdens · soļi · miegs')}
+          v={`${litres(m.targets.waterMl)} · ${formatNumber(m.targets.steps)} · ${duration(m.targets.sleepMin)}`}
         />
-        <KV k="Izvairos no" v={m.preferences.avoid.length ? `${m.preferences.avoid.length} produktu grupām` : '—'} />
       </Section>
 
-      <Section title="AI un privātums">
+      <Section title={tr('Eating habits', 'Ēšanas paradumi')} onPress={() => router.push('/me/preferences')} actionLabel={tr('Change', 'Mainīt')}>
+        <KV k={tr('Diet', 'Uzturs')} v={loc(DIET_LABEL[m.preferences.diet])} />
+        <KV
+          k={tr('I avoid', 'Izvairos no')}
+          v={
+            m.preferences.avoid.length
+              ? tr(
+                  `${m.preferences.avoid.length} ${plural(m.preferences.avoid.length, 'food group', 'food groups')}`,
+                  `${m.preferences.avoid.length} produktu grupām`,
+                )
+              : '—'
+          }
+        />
+      </Section>
+
+      <Section title={tr('AI and privacy', 'AI un privātums')}>
         <View style={styles.line}>
           <View style={{ flex: 1 }}>
-            <Text style={styles.rowTitle}>AI personalizācija</Text>
-            <Text style={type.caption}>Ieteikumi un jautājumi no tavu datu analīzes</Text>
+            <Text style={styles.rowTitle}>{tr('AI personalisation', 'AI personalizācija')}</Text>
+            <Text style={type.caption}>{tr('Tips and questions based on your data', 'Ieteikumi un jautājumi no tavu datu analīzes')}</Text>
           </View>
-          <Toggle value={m.aiPersonalization} onChange={(v) => setAi.mutate(v)} label="AI personalizācija" testID="me-ai-toggle" />
+          <Toggle value={m.aiPersonalization} onChange={(v) => setAi.mutate(v)} label={tr('AI personalisation', 'AI personalizācija')} testID="me-ai-toggle" />
         </View>
         <Pressable onPress={() => router.push('/me/ai')} accessibilityRole="button" style={[styles.line, { minHeight: 52 }]}>
-          <Text style={styles.rowTitle}>Kā darbojas AI un kādi dati tiek izmantoti</Text>
+          <Text style={styles.rowTitle}>{tr('How the AI works and what data it uses', 'Kā darbojas AI un kādi dati tiek izmantoti')}</Text>
           <Icon name="chevron" color={colors.caption} size={20} />
         </Pressable>
       </Section>
 
-      <Section title="Ierīces">
+      <Section title={tr('Devices', 'Ierīces')}>
         <Pressable onPress={() => router.push('/me/devices')} accessibilityRole="button" style={styles.device}>
           <View style={[styles.devIcon, { backgroundColor: m.devices.source === 'apple_health' ? colors.healthSoft : colors.moveSoft }]}>
             <Icon name={m.devices.source === 'apple_health' ? 'heart' : 'movement'} color={m.devices.source === 'apple_health' ? colors.health : colors.moveDeep} size={22} />
           </View>
           <View style={{ flex: 1 }}>
-            <Text style={styles.rowTitleBold}>{sourceName ?? 'Nav savienots'}</Text>
-            <Text style={type.secondary}>{m.devices.devices.length ? m.devices.devices.join(' · ') : 'Pievieno pulksteni vai telefonu'}</Text>
+            <Text style={styles.rowTitleBold}>{sourceName ?? tr('Not connected', 'Nav savienots')}</Text>
+            <Text style={type.secondary}>
+              {m.devices.devices.length ? m.devices.devices.join(' · ') : tr('Add a watch or phone', 'Pievieno pulksteni vai telefonu')}
+            </Text>
           </View>
           <Text style={[styles.status, { color: m.devices.connected ? colors.moveDeep : colors.accentText }]}>
-            {m.devices.connected ? 'Sinhronizēts' : 'Savienot'}
+            {m.devices.connected ? tr('Synced', 'Sinhronizēts') : tr('Connect', 'Savienot')}
           </Text>
         </Pressable>
       </Section>
 
-      <Section title="Izskats">
-        <View style={{ paddingTop: 2, paddingBottom: 12, gap: 8 }} testID="theme-picker">
-          <Segmented options={THEME_PREFS} value={themePref} onChange={(v) => setThemePref(v, '/me')} />
-          <Text style={type.caption}>Tumšais režīms ir noklusējums. “Kā tālrunī” seko tālruņa iestatījumam.</Text>
+      <Section title={tr('Language', 'Valoda')}>
+        <View style={{ paddingTop: 2, paddingBottom: 12, gap: 8 }}>
+          <LangSwitch compact={false} returnTo="/me" testID="lang-picker" />
+          <Text style={type.caption}>
+            {tr('Tips, reminders and recipes follow this language too.', 'Arī ieteikumi, atgādinājumi un receptes būs šajā valodā.')}
+          </Text>
         </View>
       </Section>
 
-      <Section title="Atgādinājumi">
+      <Section title={tr('Appearance', 'Izskats')}>
+        <View style={{ paddingTop: 2, paddingBottom: 12, gap: 8 }} testID="theme-picker">
+          <Segmented options={themePrefs()} value={themePref} onChange={(v) => setThemePref(v, '/me')} />
+          <Text style={type.caption}>
+            {tr('Dark mode is the default. “Same as phone” follows your phone’s setting.', 'Tumšais režīms ir noklusējums. “Kā tālrunī” seko tālruņa iestatījumam.')}
+          </Text>
+        </View>
+      </Section>
+
+      <Section title={tr('Reminders', 'Atgādinājumi')}>
         {REMINDERS.map((r) => (
           <View key={r.key} style={styles.line}>
-            <Text style={styles.rowTitle}>{r.label}</Text>
-            <Toggle value={m.reminders[r.key]} onChange={(v) => reminders.mutate({ [r.key]: v })} label={r.label} testID={`reminder-${r.key}`} />
+            <Text style={styles.rowTitle}>{loc(r.label)}</Text>
+            <Toggle value={m.reminders[r.key]} onChange={(v) => reminders.mutate({ [r.key]: v })} label={loc(r.label)} testID={`reminder-${r.key}`} />
           </View>
         ))}
         <View style={[styles.lineTop, { paddingTop: 10, paddingBottom: 12, gap: 8 }]}>
-          <Text style={styles.rowTitle}>Cik bieži</Text>
+          <Text style={styles.rowTitle}>{tr('How often', 'Cik bieži')}</Text>
           <Segmented
             options={[
-              { value: 'low', label: 'Reti' },
-              { value: 'mid', label: 'Vidēji' },
-              { value: 'high', label: 'Bieži' },
+              { value: 'low', label: tr('Rarely', 'Reti') },
+              { value: 'mid', label: tr('Sometimes', 'Vidēji') },
+              { value: 'high', label: tr('Often', 'Bieži') },
             ]}
             value={m.reminders.frequency}
             onChange={(f) => reminders.mutate({ frequency: f })}
@@ -208,18 +259,31 @@ export default function MeScreen() {
         </View>
       </Section>
 
-      <Section title="Privātums un dati">
-        <Row label={exportData.isPending ? 'Sagatavoju…' : exportData.isSuccess ? 'Eksports gatavs — lejupielāde atvērta' : 'Eksportēt manus datus'} icon="download" onPress={() => exportData.mutate()} />
+      <Section title={tr('Privacy and data', 'Privātums un dati')}>
+        <Row
+          label={
+            exportData.isPending
+              ? tr('Preparing…', 'Sagatavoju…')
+              : exportData.isSuccess
+                ? tr('Export ready — download opened', 'Eksports gatavs — lejupielāde atvērta')
+                : tr('Export my data', 'Eksportēt manus datus')
+          }
+          icon="download"
+          onPress={() => exportData.mutate()}
+        />
         {pers && (
           <Row
-            label="Dzēst personības profilu"
+            label={tr('Delete personality profile', 'Dzēst personības profilu')}
             icon="trash"
             onPress={async () => {
               if (
                 await confirm({
-                  title: 'Dzēst personības profilu?',
-                  message: 'Testa atbildes un rezultāts tiks izdzēsti. Ieteikumi būs neitrālā tonī.',
-                  confirmLabel: 'Dzēst profilu',
+                  title: tr('Delete personality profile?', 'Dzēst personības profilu?'),
+                  message: tr(
+                    'Your test answers and result will be deleted. Tips will come in a neutral tone.',
+                    'Testa atbildes un rezultāts tiks izdzēsti. Ieteikumi būs neitrālā tonī.',
+                  ),
+                  confirmLabel: tr('Delete profile', 'Dzēst profilu'),
                   destructive: true,
                 })
               )
@@ -228,15 +292,18 @@ export default function MeScreen() {
           />
         )}
         <Row
-          label="Dzēst visus datus un kontu"
+          label={tr('Delete all data and account', 'Dzēst visus datus un kontu')}
           icon="trash"
           danger
           onPress={async () => {
             if (
               await confirm({
-                title: 'Dzēst visus datus un kontu?',
-                message: 'Neatgriezeniski izdzēsīsim profilu, maltītes, veselības datus, personības profilu un kontu. To nevarēs atsaukt.',
-                confirmLabel: 'Dzēst visu',
+                title: tr('Delete all data and account?', 'Dzēst visus datus un kontu?'),
+                message: tr(
+                  'We will permanently delete your profile, meals, health data, personality profile and account. This cannot be undone.',
+                  'Neatgriezeniski izdzēsīsim profilu, maltītes, veselības datus, personības profilu un kontu. To nevarēs atsaukt.',
+                ),
+                confirmLabel: tr('Delete everything', 'Dzēst visu'),
                 destructive: true,
               })
             )
@@ -245,17 +312,19 @@ export default function MeScreen() {
         />
       </Section>
 
-      <Section title="Konts">
-        <KV k="E-pasts" v={m.email} />
-        <KV k="Plāns" v={m.plan === 'pro' ? 'Pro' : 'Bezmaksas'} />
-        <Row label="Iziet no konta" icon="logout" onPress={() => logout.mutate()} />
+      <Section title={tr('Account', 'Konts')}>
+        <KV k={tr('Email', 'E-pasts')} v={m.email} />
+        <KV k={tr('Plan', 'Plāns')} v={m.plan === 'pro' ? 'Pro' : tr('Free', 'Bezmaksas')} />
+        <Row label={tr('Sign out', 'Iziet no konta')} icon="logout" onPress={() => logout.mutate()} />
       </Section>
 
       {m.plan !== 'pro' && (
         <Pressable onPress={() => router.push('/me/pro')} accessibilityRole="button" style={styles.pro} testID="pro-banner">
           <View style={{ flex: 1, gap: 4 }}>
             <Text style={styles.proTitle}>ZestWell Pro</Text>
-            <Text style={styles.proText}>Neierobežotas foto analīzes, nedēļas kopsavilkums un receptes</Text>
+            <Text style={styles.proText}>
+              {tr('Unlimited photo analyses, a weekly summary and recipes', 'Neierobežotas foto analīzes, nedēļas kopsavilkums un receptes')}
+            </Text>
           </View>
           <Icon name="chevron" color={colors.onInk} size={22} />
         </Pressable>

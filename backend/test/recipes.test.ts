@@ -2,7 +2,7 @@ import { describe, expect, it } from 'vitest';
 
 import type { AvoidFood, FoodPreferences } from '../../shared/api';
 import { blacklistGroups, curatedRecipes, preferenceViolation, recipeFocus, whyText } from '../src/ai/recipes';
-import { CURATED_RECIPES } from '../src/ai/recipes-data';
+import { CURATED_RECIPES, CURATED_RECIPES_EN, curatedText } from '../src/ai/recipes-data';
 import { nextMealSlot } from '../src/services/insights';
 
 const ing = (...names: string[]) => ({ title: 'Ideja', ingredients: names.map((name) => ({ name, amount: '1' })) });
@@ -62,8 +62,8 @@ describe('curated recipes', () => {
   });
 
   it('picks 3 for the slot, best for the focus, respecting preferences', () => {
-    const base = { date: '2026-09-27', sex: 'f' as const, care: false, remaining: { kcal: 700, proteinG: 42, carbsG: 30, fatG: 8, fibreG: 7 } };
-    const any = curatedRecipes({ ...base, mealType: 'dinner', focus: 'protein', preferences: prefs('any') });
+    const base = { date: '2026-09-27', sex: 'f' as const, care: false, remaining: { kcal: 700, proteinG: 42, carbsG: 30, fatG: 8, fibreG: 7 }, lang: 'lv' as const };
+    const any =curatedRecipes({ ...base, mealType: 'dinner', focus: 'protein', preferences: prefs('any') });
     expect(any.map((r) => r.title)).toEqual(['Griķi ar vistas fileju un gurķu salātiem', 'Tītara fileja ar ceptiem dārzeņiem', 'Cūkgaļas fileja ar kāpostu salātiem un kartupeļiem']);
     expect(any[0]!.why).toBe('+44 g olbaltumvielu vakariņām');
     const vegan = curatedRecipes({ ...base, mealType: 'dinner', focus: 'fibre', preferences: prefs('vegan', 'gluten') });
@@ -78,6 +78,81 @@ describe('curated recipes', () => {
     expect(recipeFocus({ kcal: 900, proteinG: 10, carbsG: 30, fatG: 8, fibreG: 15 }, t)).toBe('fibre');
     expect(recipeFocus({ kcal: 900, proteinG: 0, carbsG: 0, fatG: 0, fibreG: 0 }, t)).toBe('balanced');
     expect(whyText({ perServing: { kcal: 1, proteinG: 1, carbsG: 1, fatG: 1, fibreG: 1 } }, 'balanced', 'lunch')).toBe('Sabalansēta maltīte pusdienām');
+  });
+});
+
+describe('recipes in English', () => {
+  const avoid: AvoidFood[] = ['lactose', 'gluten', 'nuts', 'fish', 'eggs', 'pork'];
+  const base = { date: '2026-09-27', sex: 'f' as const, care: false, remaining: { kcal: 700, proteinG: 42, carbsG: 30, fatG: 8, fibreG: 7 }, lang: 'en' as const };
+
+  it('catches the same groups by English words', () => {
+    expect(preferenceViolation(ing('Chicken fillet', 'Rice'), prefs('vegetarian'))).toBe('meat');
+    expect(preferenceViolation(ing('Salmon fillet'), prefs('vegetarian'))).toBe('fish');
+    expect(preferenceViolation(ing('Salmon fillet'), prefs('pescatarian'))).toBeNull();
+    expect(preferenceViolation(ing('Pork chop'), prefs('pescatarian'))).toBe('meat');
+    expect(preferenceViolation(ing('Cottage cheese'), prefs('vegan'))).toBe('lactose');
+    expect(preferenceViolation(ing('Eggs'), prefs('vegan'))).toBe('eggs');
+    expect(preferenceViolation(ing('Honey'), prefs('vegan'))).toBe('animal');
+    expect(preferenceViolation(ing('Rye bread'), prefs('any', 'gluten'))).toBe('gluten');
+    expect(preferenceViolation(ing('Soy sauce'), prefs('any', 'gluten'))).toBe('gluten');
+    expect(preferenceViolation(ing('Wholewheat pasta'), prefs('any', 'gluten'))).toBe('gluten');
+    expect(preferenceViolation(ing('Walnuts'), prefs('any', 'nuts'))).toBe('nuts');
+    expect(preferenceViolation(ing('Bacon'), prefs('any', 'pork'))).toBe('pork');
+    expect(preferenceViolation({ title: 'Omelette with cheese', ingredients: [] }, prefs('any', 'eggs'))).toBe('eggs');
+  });
+
+  it('does not trip on English look-alikes and plant or free-from products', () => {
+    expect(preferenceViolation(ing('Oat drink', 'Soya yoghurt', 'Coconut milk', 'Medium onion', 'Chickpeas'), prefs('vegan'))).toBeNull();
+    expect(preferenceViolation(ing('Eggplant', 'Olive oil'), prefs('any', 'eggs'))).toBeNull();
+    expect(preferenceViolation(ing('Buckwheat', 'Gluten-free bread', 'Rice noodles', 'Tomato purée'), prefs('any', 'gluten'))).toBeNull();
+    expect(preferenceViolation(ing('Coconut flakes', 'Nutmeg', 'Butternut squash'), prefs('any', 'nuts'))).toBeNull();
+    expect(preferenceViolation(ing('Peanut butter', 'Butternut squash'), prefs('any', 'lactose'))).toBeNull();
+    expect(preferenceViolation(ing('Peanut butter'), prefs('any', 'nuts'))).toBe('nuts');
+    expect(preferenceViolation(ing('Vegetable stock', 'Phone app'), prefs('vegan'))).toBeNull();
+  });
+
+  it('every curated recipe has English text with the same shape, and the blacklist agrees in both languages', () => {
+    for (const r of CURATED_RECIPES) {
+      const en = CURATED_RECIPES_EN[r.key];
+      expect(en, r.key).toBeDefined();
+      expect([r.key, en!.ingredients.length, en!.steps.length, en!.tags.length]).toEqual([r.key, r.ingredients.length, r.steps.length, r.tags.length]);
+      expect(en!.tags[0]).toBe(r.tags[0]); // the time
+      expect(curatedText(r, 'en')).toBe(en);
+      expect(curatedText(r, 'lv').title).toBe(r.title);
+      expect([r.key, blacklistGroups(en!).sort()]).toEqual([r.key, blacklistGroups(r).sort()]);
+      for (const a of avoid) expect([r.key, a, blacklistGroups(en!).includes(a)]).toEqual([r.key, a, r.contains.includes(a)]);
+      // No Latvian left behind in the English text.
+      expect(JSON.stringify(en)).not.toMatch(/[āčēģīķļņšūž]/i);
+    }
+    expect(Object.keys(CURATED_RECIPES_EN).sort()).toEqual(CURATED_RECIPES.map((r) => r.key).sort());
+  });
+
+  it('picks English recipes for the slot and respects vegan + gluten-free', () => {
+    const any = curatedRecipes({ ...base, mealType: 'dinner', focus: 'protein', preferences: prefs('any') });
+    expect(any.map((r) => r.title)).toEqual(['Buckwheat with chicken fillet and cucumber salad', 'Turkey fillet with roasted vegetables', 'Pork fillet with cabbage salad and potatoes']);
+    expect(any[0]!.why).toBe('+44 g protein for dinner');
+    expect(any[0]!.ingredients[0]).toEqual({ name: 'Buckwheat', amount: '140 g' });
+    expect(any[0]!.tags).toEqual(['25 min', 'gluten-free', 'lactose-free']);
+
+    const p = prefs('vegan', 'gluten');
+    const vegan = curatedRecipes({ ...base, mealType: 'dinner', focus: 'fibre', preferences: p });
+    expect(vegan).toHaveLength(3);
+    for (const r of vegan) {
+      expect(preferenceViolation(r, p)).toBeNull();
+      expect(JSON.stringify(r)).not.toMatch(/chicken|turkey|pork|salmon|cod |egg|cheese|honey|bread|oats/i);
+    }
+    expect(vegan[0]!.why).toMatch(/^\+\d+ g fibre for dinner$/);
+    // The same recipes as in Latvian, only the text differs.
+    const lv = curatedRecipes({ ...base, lang: 'lv', mealType: 'dinner', focus: 'fibre', preferences: p });
+    expect(vegan.map((r) => r.perServing)).toEqual(lv.map((r) => r.perServing));
+    expect(vegan.map((r) => r.title)).not.toEqual(lv.map((r) => r.title));
+  });
+
+  it('"why" is progress first in English', () => {
+    const r = { perServing: { kcal: 400, proteinG: 31.6, carbsG: 30, fatG: 10, fibreG: 9 } };
+    expect(whyText(r, 'protein', 'breakfast', 'en')).toBe('+32 g protein for breakfast');
+    expect(whyText(r, 'fibre', 'snack', 'en')).toBe('+9 g fibre for a snack');
+    expect(whyText(r, 'balanced', 'lunch', 'en')).toBe('A balanced meal for lunch');
   });
 });
 

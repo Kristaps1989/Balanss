@@ -8,10 +8,10 @@
  * android/keystore.properties, never the debug key).
  */
 export const ANDROID_RELEASE = {
-  version: '0.3.3',
-  sizeMb: 76,
+  version: '0.4.0',
+  sizeMb: 78,
   /** SHA-256 of the published APK, so testers can check the file. */
-  sha256: 'b3471eaab45b4b0535cb13130e5c1c682041995fc9b674418543170073bea96b',
+  sha256: 'e34e8add91b24458b4fd94117a33764da13df6fde6adedd36dd6371402f0986a',
   minAndroid: '8.0',
   url: 'https://github.com/Kristaps1989/Balanss/releases/latest/download/zestwell.apk',
 } as const;

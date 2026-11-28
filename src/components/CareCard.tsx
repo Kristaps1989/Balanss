@@ -1,21 +1,23 @@
 import { Linking, Pressable, StyleSheet, Text, View } from 'react-native';
 
-import { CARE_COPY } from '@shared/safety';
+import { getLang } from '@/lib/i18n';
+import { careCopy } from '@shared/safety';
 import { colors, fonts, radius, themed } from '@/theme';
 
 import { Icon } from './Icon';
 
 /** Shown on Šodiena while care mode is active: calm, no numbers, points to support. */
 export function CareCard() {
+  const copy = careCopy(getLang());
   return (
     <View style={styles.card} testID="care-card" accessibilityRole="summary">
       <View style={styles.title}>
         <Icon name="heart" color={colors.moveDeep} size={18} />
-        <Text style={styles.titleText}>{CARE_COPY.title}</Text>
+        <Text style={styles.titleText}>{copy.title}</Text>
       </View>
-      <Text style={styles.body}>{CARE_COPY.body}</Text>
+      <Text style={styles.body}>{copy.body}</Text>
       <Pressable onPress={() => Linking.openURL('tel:116123')} accessibilityRole="link" style={{ minHeight: 44, justifyContent: 'center' }}>
-        <Text style={styles.support}>{CARE_COPY.support}</Text>
+        <Text style={styles.support}>{copy.support}</Text>
       </Pressable>
     </View>
   );
