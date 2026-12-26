@@ -113,17 +113,32 @@ function TodayCard({ day, focus }: { day: Day; focus: TipFocus | null }) {
   const heroCaption = care ? tr('Eaten today', 'Šodien apēsts') : left < 0 ? tr('kcal today', 'kcal šodien') : tr('kcal left today', 'kcal vēl šodien');
   return (
     <View style={styles.today}>
-      <ProgressRing size={232} stroke={7} progress={n.kcal.value / n.kcal.target} color={colors.kcal} trackColor={colors.kcalTrack} animate>
-        <Text style={type.hero} testID="kcal-hero">
-          {hero}
+      {/* The ring and the line under it open "How is my target worked out?" (not in care mode). */}
+      <Pressable
+        onPress={() => router.push('/targets')}
+        disabled={care}
+        accessibilityRole="button"
+        accessibilityHint={tr('Shows how your daily target is worked out', 'Parāda, kā aprēķināts tavs dienas mērķis')}
+        testID="kcal-ring"
+        style={({ pressed }) => [{ alignItems: 'center', gap: 8 }, pressed && { opacity: 0.85 }]}>
+        <ProgressRing size={232} stroke={7} progress={n.kcal.value / n.kcal.target} color={colors.kcal} trackColor={colors.kcalTrack} animate>
+          <Text style={type.hero} testID="kcal-hero">
+            {hero}
+          </Text>
+          <Text style={styles.heroCaption}>{heroCaption}</Text>
+        </ProgressRing>
+        <Text style={styles.eaten} testID="kcal-line">
+          {care
+            ? tr('What matters most: regular meals and plenty of rest.', 'Galvenais — regulāras maltītes un pietiekami daudz atpūtas.')
+            : tr(`${formatNumber(n.kcal.value)} of ${formatNumber(n.kcal.target)} kcal`, `${formatNumber(n.kcal.value)} no ${formatNumber(n.kcal.target)} kcal`)}
         </Text>
-        <Text style={styles.heroCaption}>{heroCaption}</Text>
-      </ProgressRing>
-      <Text style={styles.eaten} testID="kcal-line">
-        {care
-          ? tr('What matters most: regular meals and plenty of rest.', 'Galvenais — regulāras maltītes un pietiekami daudz atpūtas.')
-          : tr(`${formatNumber(n.kcal.value)} of ${formatNumber(n.kcal.target)} kcal`, `${formatNumber(n.kcal.value)} no ${formatNumber(n.kcal.target)} kcal`)}
-      </Text>
+        {!care && (
+          <View style={styles.why}>
+            <Icon name="info" color={colors.accentText} size={16} />
+            <Text style={type.link}>{tr('Why this target?', 'Kāpēc tāds mērķis?')}</Text>
+          </View>
+        )}
+      </Pressable>
       {/* Fibre and calcium live on Uzturs; the day view keeps the three macros. */}
       <View style={styles.macros}>
         <Macro label={tr('Protein', 'Olbaltumvielas')} short={tr('Protein', 'Olbaltumv.')} p={n.proteinG} color={colors.protein} track={colors.proteinTrack} focused={focus === 'protein'} />
@@ -553,6 +568,7 @@ const styles = themed(() =>
     today: { alignItems: 'center', gap: 14, paddingTop: 6 },
     heroCaption: { fontFamily: fonts.bodyMedium, fontSize: 14, color: colors.text2 },
     eaten: { fontFamily: fonts.body, fontSize: 15, lineHeight: 21, color: colors.text2, textAlign: 'center' },
+    why: { flexDirection: 'row', alignItems: 'center', gap: 6, minHeight: 44, marginTop: -8 },
     macros: { flexDirection: 'row', gap: 16, alignSelf: 'stretch', paddingTop: 10, paddingHorizontal: 2 },
     macro: { flex: 1, gap: 4 },
     macroLabel: { fontFamily: fonts.body, fontSize: 13, color: colors.text2 },

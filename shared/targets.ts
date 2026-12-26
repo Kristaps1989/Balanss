@@ -106,6 +106,20 @@ export function targetSources(p: Profile, lang: Lang) {
   };
 }
 
+/**
+ * The steps behind the energy target, for "How is this worked out?": resting energy from age,
+ * height, weight and sex; × the activity level; then the goal. `kcal` is what computeTargets
+ * gives; a stored target that differs was set by the user.
+ */
+export function energyBreakdown(p: Profile): { restingKcal: number; maintenanceKcal: number; goal: 'lose' | 'gain' | 'keep'; kcal: number } {
+  return {
+    restingKcal: roundTo(bmr(p), 10),
+    maintenanceKcal: roundTo(maintenanceKcal(p), 10),
+    goal: losing(p) ? 'lose' : gaining(p) ? 'gain' : 'keep',
+    kcal: computeTargets(p).kcal,
+  };
+}
+
 /** Weeks to reach the goal weight at 0,35 kg/week (prototype copy: 0,25–0,5 kg nedēļā). */
 export function weeksToGoal(weightKg: number, goalKg: number): number {
   return Math.round(Math.abs(weightKg - goalKg) / 0.35);

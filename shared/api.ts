@@ -661,8 +661,10 @@ export type EventWhen = 'today' | 'weekend';
 
 export interface LeisureRequest {
   kind: LeisureKind;
-  /** Key from LEISURE_GENRES[kind]. */
-  genre: string;
+  /** Keys from LEISURE_GENRES[kind]: one or more (since 0.5). */
+  genres?: string[];
+  /** One key; sent by apps before 0.5. */
+  genre?: string;
   where?: MovieWhere;
   when?: EventWhen;
 }

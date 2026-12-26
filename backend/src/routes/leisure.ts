@@ -11,12 +11,15 @@ import { getUser } from '../services/users';
 const LeisureBody = z
   .object({
     kind: z.enum(['movie', 'book', 'event']),
-    genre: z.string().max(30),
+    // Since 0.5 one or more genres; older apps send a single `genre`.
+    genres: z.array(z.string().max(30)).min(1).max(12).optional(),
+    genre: z.string().max(30).optional(),
     where: z.enum(['cinema', 'go3', 'any']).optional(),
     when: z.enum(['today', 'weekend']).optional(),
   })
   .strict()
-  .refine((b) => LEISURE_GENRES[b.kind].some((g) => g.key === b.genre), { message: 'unknown genre', path: ['genre'] });
+  .transform(({ genre, genres, ...b }) => ({ ...b, genres: [...new Set(genres ?? (genre ? [genre] : []))] }))
+  .refine((b) => b.genres.length > 0 && b.genres.every((k) => LEISURE_GENRES[b.kind].some((g) => g.key === k)), { message: 'unknown genre', path: ['genres'] });
 
 const PantryBody = z.object({ items: z.array(z.string().max(60)).max(60) }).strict();
 const ScanBody = z.object({ imageBase64: z.string().min(100).max(8_000_000) }).strict();

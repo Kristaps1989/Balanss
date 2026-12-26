@@ -69,6 +69,21 @@ export default function AddSheet() {
           <Text style={styles.heroHint}>{tr("Take a photo of your meal — we'll do the rest", 'Nofotografē maltīti — pārējo izdarīsim mēs')}</Text>
         </View>
       </Pressable>
+      {/* Writing is the other way to log food: a list, or the whole day at once. */}
+      <Pressable
+        onPress={go('/food-add')}
+        accessibilityRole="button"
+        testID="add-text"
+        style={({ pressed }) => [styles.row, pressed && { opacity: 0.85 }]}>
+        <View style={styles.rowIcon}>
+          <Icon name="text" color={colors.accentText} size={24} />
+        </View>
+        <View style={{ flex: 1 }}>
+          <Text style={styles.tileLabel}>{tr('Write what you ate', 'Uzraksti, ko ēdi')}</Text>
+          <Text style={styles.tileHint}>{tr('One meal or the whole day · favourites · barcode', 'Viena maltīte vai visa diena · iecienītākie · svītrkods')}</Text>
+        </View>
+        <Icon name="chevron" color={colors.caption} size={20} />
+      </Pressable>
       <View style={styles.grid}>
         {rest.map((a) => (
           <Pressable
@@ -93,6 +108,8 @@ const styles = themed(() => StyleSheet.create({
   heroIcon: { width: 56, height: 56, borderRadius: 18, backgroundColor: colors.onAccent, alignItems: 'center', justifyContent: 'center' },
   heroLabel: { fontFamily: fonts.bodyBold, fontSize: 20, color: colors.onAccent },
   heroHint: { fontFamily: fonts.body, fontSize: 14, lineHeight: 19, color: colors.onAccent, opacity: 0.85 },
+  row: { flexDirection: 'row', alignItems: 'center', gap: 14, minHeight: 72, borderRadius: 20, paddingHorizontal: 14, marginBottom: 12, backgroundColor: colors.chip },
+  rowIcon: { width: 44, height: 44, borderRadius: 14, backgroundColor: colors.accentSoft, alignItems: 'center', justifyContent: 'center' },
   grid: { flexDirection: 'row', gap: 10 },
   tile: { flex: 1, height: 112, borderRadius: 20, padding: 14, justifyContent: 'space-between' },
   tileLabel: { fontFamily: fonts.bodyBold, fontSize: 15, color: colors.ink },

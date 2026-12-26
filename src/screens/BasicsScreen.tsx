@@ -14,7 +14,7 @@ import { loc, tr } from '@/lib/i18n';
 import type { Loc } from '@shared/i18n';
 import { colors, fonts, type, themed } from '@/theme';
 
-const ACTS: { value: ActivityLevel; label: Loc; hint: Loc }[] = [
+export const ACTS: { value: ActivityLevel; label: Loc; hint: Loc }[] = [
   { value: 'sit', label: { en: 'Mostly sitting', lv: 'Pārsvarā sēžu' }, hint: { en: 'Office work, little movement', lv: 'Birojs, maz kustību' } },
   { value: 'light', label: { en: 'Lightly active', lv: 'Nedaudz kustos' }, hint: { en: 'Walks, some sport now and then', lv: 'Pastaigas, dažreiz sports' } },
   { value: 'active', label: { en: 'Active', lv: 'Aktīvi' }, hint: { en: 'Workouts 3–4 times a week', lv: 'Treniņi 3–4 reizes nedēļā' } },

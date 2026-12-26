@@ -38,7 +38,7 @@ describe('leisure window', () => {
 
 const cinemaQ: LeisureQuery = {
   kind: 'movie',
-  genre: 'comedy',
+  genres: ['comedy'],
   where: 'cinema',
   when: 'today',
   city: 'Rīga',
@@ -134,7 +134,7 @@ describe('Claude leisure engine (stubbed client)', () => {
 
   it('falls back to timeless ideas (never invented events) when search fails', async () => {
     create.mockRejectedValueOnce(new Error('network'));
-    const res = await anthropicAi(client, 'claude-opus-5-5').leisure.suggest({ ...cinemaQ, kind: 'event', genre: 'concert', where: null }, log);
+    const res = await anthropicAi(client, 'claude-opus-5-5').leisure.suggest({ ...cinemaQ, kind: 'event', genres: ['concert'], where: null }, log);
     expect(res.live).toBe(false);
     expect(res.note).toMatch(/neizdevās/);
     expect(res.items.every((i) => i.startsAt === null && i.provider === 'idea')).toBe(true);
@@ -228,7 +228,7 @@ describe('pantry and leisure routes', () => {
 
   it('needs a city, then returns only future screenings with links from the search', async () => {
     const call = await user();
-    const body = { kind: 'movie', genre: 'comedy', where: 'cinema' };
+    const body = { kind: 'movie', genres: ['comedy'], where: 'cinema' };
     const noCity = await call({ method: 'POST', url: '/v1/leisure/suggest', payload: body });
     expect(noCity.json().error.code).toBe('city_required');
 
@@ -264,6 +264,13 @@ describe('pantry and leisure routes', () => {
     const call = await user();
     await call({ method: 'PUT', url: '/v1/me/city', payload: { city: 'Rīga' } });
     expect((await call({ method: 'POST', url: '/v1/leisure/suggest', payload: { kind: 'book', genre: 'comedy' } })).statusCode).toBe(400);
+    expect((await call({ method: 'POST', url: '/v1/leisure/suggest', payload: { kind: 'book', genres: ['novel', 'comedy'] } })).statusCode).toBe(400);
+    expect((await call({ method: 'POST', url: '/v1/leisure/suggest', payload: { kind: 'book', genres: [] } })).statusCode).toBe(400);
+    expect((await call({ method: 'POST', url: '/v1/leisure/suggest', payload: { kind: 'book' } })).statusCode).toBe(400);
+    // Several genres at once: books from each of them.
+    const two = await call({ method: 'POST', url: '/v1/leisure/suggest', payload: { kind: 'book', genres: ['novel', 'latvian'] } });
+    expect(two.statusCode).toBe(200);
+    expect((two.json() as LeisureResponse).items.length).toBeGreaterThan(0);
     let last = 200;
     for (let i = 0; i < 16; i++) {
       // Books are never cached (not live), so every request counts.
@@ -280,7 +287,7 @@ describe('pantry and leisure routes', () => {
     const scan = await call({ method: 'POST', url: '/v1/pantry/scan', payload: { imageBase64: JPEG_BASE64 } });
     expect(scan.json().items).toEqual(['eggs', 'milk', 'oats', 'apples', 'carrots', 'cheese']);
 
-    const cinema = (await call({ method: 'POST', url: '/v1/leisure/suggest', payload: { kind: 'movie', genre: 'comedy', where: 'cinema' } })).json() as LeisureResponse;
+    const cinema = (await call({ method: 'POST', url: '/v1/leisure/suggest', payload: { kind: 'movie', genres: ['comedy'], where: 'cinema' } })).json() as LeisureResponse;
     expect(cinema.live).toBe(true);
     expect(cinema.items.map((i) => i.title)).toEqual(['Evening screening: Comedy']);
     expect(cinema.items[0]).toMatchObject({ subtitle: 'Director C, 2026', description: 'A screening later this evening.', venue: 'Kino A' });
@@ -301,21 +308,21 @@ describe('pantry and leisure routes', () => {
     expect(JSON.stringify([cinema.items, event.items.map((i) => i.description), books.items.map((i) => i.description), ideas])).not.toMatch(/[āčēģķļņšūž]/i);
 
     // The same search in Latvian is its own cache row: the English description is not served to a Latvian app.
-    const again = (await lv({ method: 'POST', url: '/v1/leisure/suggest', payload: { kind: 'movie', genre: 'comedy', where: 'cinema' }, headers: { 'accept-language': 'lv' } })).json() as LeisureResponse;
+    const again = (await lv({ method: 'POST', url: '/v1/leisure/suggest', payload: { kind: 'movie', genres: ['comedy'], where: 'cinema' }, headers: { 'accept-language': 'lv' } })).json() as LeisureResponse;
     expect(again.items.map((i) => i.title)).toEqual(['Vakara seanss: Komēdija']);
   });
 });
 
 describe('curated ideas in English', () => {
   it('writes the note and the ideas in English, and never invents timed events', () => {
-    const q: LeisureQuery = { ...cinemaQ, kind: 'event', genre: 'concert', where: null, lang: 'en' };
+    const q: LeisureQuery = { ...cinemaQ, kind: 'event', genres: ['concert'], where: null, lang: 'en' };
     const empty = curatedResult(q, 'live_empty');
     expect(empty.live).toBe(false);
     expect(empty.note).toBe('We did not find matching listings with a time and a link just now, so here are ideas without a set time.');
     expect(empty.items.map((i) => i.title)).toEqual(['A walk in the park or along the waterfront', 'A visit to the library']);
     expect(empty.items.every((i) => i.startsAt === null && i.provider === 'idea' && i.subtitle === 'Rīga')).toBe(true);
     expect(curatedResult(q, 'unavailable').note).toMatch(/could not be loaded/);
-    expect(curatedResult({ ...q, kind: 'book', genre: 'latvian' }, 'offline')).toMatchObject({ note: null, items: [{ title: 'Soviet Milk (Mātes piens)', subtitle: 'Nora Ikstena' }, { title: 'Paisums' }, { title: 'Mērnieku laiki' }] });
+    expect(curatedResult({ ...q, kind: 'book', genres: ['latvian'] }, 'offline')).toMatchObject({ note: null, items: [{ title: 'Soviet Milk (Mātes piens)', subtitle: 'Nora Ikstena' }, { title: 'Paisums' }, { title: 'Mērnieku laiki' }] });
     // Latvian stays as it was.
     expect(curatedResult({ ...q, lang: 'lv' }, 'unavailable').note).toMatch(/neizdevās/);
   });

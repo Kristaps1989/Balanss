@@ -46,6 +46,22 @@ describe('tips', () => {
     expect(today.id).toBe(third.id);
   });
 
+  it('writes the tip again after a meal is logged, unless it was accepted', async () => {
+    const before = (await call({ method: 'GET', url: `/v1/tips/today?date=${SUNDAY}` })).json() as Tip;
+    const per100g = { kcal: 165, proteinG: 31, carbsG: 0, fatG: 3.6, fibreG: 0, calciumMg: 15 };
+    const meal = { date: SUNDAY, type: 'dinner', eatenAt: '2026-09-27T19:00:00+03:00', source: 'text', items: [{ name: 'Vistas fileja', grams: 150, per100g }] };
+    expect((await call({ method: 'POST', url: '/v1/meals', payload: meal })).statusCode).toBe(200);
+    const after = (await call({ method: 'GET', url: `/v1/tips/today?date=${SUNDAY}` })).json() as Tip;
+    expect(after.id).not.toBe(before.id);
+    expect(after.body).not.toBe(before.body);
+    // Nothing new since: the same tip again.
+    expect(((await call({ method: 'GET', url: `/v1/tips/today?date=${SUNDAY}` })).json() as Tip).id).toBe(after.id);
+    // An accepted tip stays, even after another meal.
+    await call({ method: 'POST', url: `/v1/tips/${after.id}/accept` });
+    await call({ method: 'POST', url: '/v1/meals', payload: { ...meal, type: 'snack' } });
+    expect(((await call({ method: 'GET', url: `/v1/tips/today?date=${SUNDAY}` })).json() as Tip).id).toBe(after.id);
+  });
+
   it('accepts a tip', async () => {
     const tip = (await call({ method: 'GET', url: `/v1/tips/today?date=${SUNDAY}` })).json() as Tip;
     const res = await call({ method: 'POST', url: `/v1/tips/${tip.id}/accept` });

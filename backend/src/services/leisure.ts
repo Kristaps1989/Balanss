@@ -46,17 +46,19 @@ async function consumeSearch(deps: AppDeps, user: UserRow, date: string): Promis
 
 const toRaw = (i: LeisureItem): RawListing => ({ ...i });
 
-export async function suggestLeisure(deps: AppDeps, user: UserRow, req: LeisureRequest, log: FastifyBaseLogger): Promise<LeisureResponse> {
+export async function suggestLeisure(deps: AppDeps, user: UserRow, req: LeisureRequest & { genres: string[] }, log: FastifyBaseLogger): Promise<LeisureResponse> {
   const city = user.leisureCity;
   if (!city) throw badRequest('city_required', 'Choose a city first (PUT /me/city)');
   const now = deps.now();
   const where = req.kind === 'movie' ? (req.where ?? 'any') : null;
   const when = req.kind === 'event' ? (req.when ?? 'today') : req.kind === 'movie' && where === 'cinema' ? 'today' : null;
   const win = leisureWindow(user.timezone, now, when ?? 'today');
-  const q: LeisureQuery = { kind: req.kind, genre: req.genre, where, when, city, now, ...win, lang: user.lang };
+  // Sorted, so that the same choice in another order shares the cache row.
+  const genres = [...req.genres].sort();
+  const q: LeisureQuery = { kind: req.kind, genres, where, when, city, now, ...win, lang: user.lang };
 
   // Descriptions are written in one language, so each language has its own cache row.
-  const key = [city, req.kind, req.genre, where ?? '-', when ?? '-', win.localDate, user.lang].join('|');
+  const key = [city, req.kind, genres.join('+'), where ?? '-', when ?? '-', win.localDate, user.lang].join('|');
   const [cached] = await deps.db.select().from(leisureCache).where(eq(leisureCache.key, key));
   if (cached && now.getTime() - cached.fetchedAt.getTime() < CACHE_MS) {
     // Re-check times against now: a screening found an hour ago may be about to start.

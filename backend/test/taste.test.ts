@@ -95,7 +95,7 @@ describe('deep links', () => {
 
   it('drops live listings whose only link is a homepage, keeps curated title search links', () => {
     const now = new Date('2026-10-05T15:00:00Z');
-    const q: LeisureQuery = { lang: 'lv', kind: 'movie', genre: 'drama', where: 'go3', when: null, city: 'Rīga', now, earliest: now, windowEnd: now, localDate: '2026-10-05' };
+    const q: LeisureQuery = { lang: 'lv', kind: 'movie', genres: ['drama'], where: 'go3', when: null, city: 'Rīga', now, earliest: now, windowEnd: now, localDate: '2026-10-05' };
     const raw: RawListing[] = [
       { title: 'Filma', subtitle: null, description: 'x', startsAt: null, venue: null, url: 'https://go3.lv/', provider: 'go3' },
       { title: 'Filma 2', subtitle: null, description: 'x', startsAt: null, venue: null, url: 'https://go3.lv/movies/filma-2', provider: 'go3' },

@@ -1,4 +1,4 @@
-import { and, desc, eq, gte, isNull } from 'drizzle-orm';
+import { and, desc, eq, gt, gte, isNull } from 'drizzle-orm';
 import type { FastifyBaseLogger } from 'fastify';
 
 import type { Tip, TipReportReason, WeeklyQuestion } from '../../../shared/api';
@@ -7,13 +7,17 @@ import { copyAiFor } from '../ai';
 import type { TipAngle } from '../ai/tone-types';
 import type { Db } from '../db/client';
 import type { AppDeps } from '../deps';
-import { insights, recipes, tips, users, weeklyQuestions, weeklySummaries, type UserRow } from '../db/schema';
+import { insights, meals, recipes, tips, users, weeklyQuestions, weeklySummaries, type UserRow } from '../db/schema';
 import { notFound } from '../errors';
 import { localNow, weekdayOf } from '../lib/time';
 import { buildToneInput, toTip, toWeeklyQuestion } from './day';
 import { getPersonality } from './users';
 
-/** Today's tip: generated once per user and date, then stored. Reported (hidden) tips are skipped. */
+/**
+ * Today's tip: generated once per user and date, then stored. Reported (hidden) tips are skipped.
+ * A meal logged after the tip was written makes it out of date ("no protein yet" after lunch), so
+ * it is written again from the new numbers, unless the user already accepted it.
+ */
 export async function getOrCreateTip(deps: AppDeps, user: UserRow, date: string, log: FastifyBaseLogger): Promise<Tip> {
   const [existing] = await deps.db
     .select()
@@ -21,6 +25,17 @@ export async function getOrCreateTip(deps: AppDeps, user: UserRow, date: string,
     .where(and(eq(tips.userId, user.id), eq(tips.date, date), eq(tips.hidden, false)))
     .orderBy(desc(tips.createdAt))
     .limit(1);
+  if (existing && !existing.accepted) {
+    const [newer] = await deps.db
+      .select({ id: meals.id })
+      .from(meals)
+      .where(and(eq(meals.userId, user.id), eq(meals.date, date), gt(meals.createdAt, existing.createdAt)))
+      .limit(1);
+    if (newer) {
+      await deps.db.delete(tips).where(eq(tips.id, existing.id));
+      return createTip(deps, user, date, log);
+    }
+  }
   if (existing) return toTip(existing);
   return createTip(deps, user, date, log);
 }
