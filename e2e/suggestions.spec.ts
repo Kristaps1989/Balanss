@@ -55,7 +55,7 @@ test('free time: city once, then only films and events that are still ahead, wit
   await expect(page.getByText('Pilsēta:')).toBeVisible();
 
   // Film in a cinema today.
-  await page.getByRole('radio', { name: 'Komēdija' }).click();
+  await page.getByRole('checkbox', { name: 'Komēdija' }).click();
   await expect(page.getByRole('radio', { name: 'Kinoteātrī' })).toHaveAttribute('aria-checked', 'true');
   await page.getByTestId('leisure-search').click();
   const results = page.getByTestId('leisure-results');
@@ -80,15 +80,19 @@ test('free time: city once, then only films and events that are still ahead, wit
 
   // Book: curated, real titles, no invented links or times.
   await page.getByRole('radio', { name: 'Grāmata' }).click();
-  await page.getByRole('radio', { name: 'Latviešu autori' }).click();
+  // Several genres at once: books from each.
+  await page.getByRole('checkbox', { name: 'Latviešu autori' }).click();
+  await page.getByRole('checkbox', { name: 'Romāns' }).click();
+  await expect(page.getByRole('checkbox', { name: 'Latviešu autori' })).toHaveAttribute('aria-checked', 'true');
   await page.getByTestId('leisure-search').click();
+  await expect(results).toContainText('Simts vientulības gadi');
   await expect(results).toContainText('Mātes piens');
   await expect(results).toContainText('Nora Ikstena');
   await expect(results.getByRole('link', { name: 'Meklēt grāmatu' }).first()).toBeVisible(); // curated: a title search, labelled as such
 
   // Event today: the one already under way and the one next week are not shown.
   await page.getByRole('radio', { name: 'Pasākums' }).click();
-  await page.getByRole('radio', { name: 'Koncerts' }).click();
+  await page.getByRole('checkbox', { name: 'Koncerts' }).click();
   await expect(page.getByRole('radio', { name: 'Šodien' })).toHaveAttribute('aria-checked', 'true');
   await page.getByTestId('leisure-search').click();
   await expect(results.getByTestId('leisure-item')).toHaveCount(1);

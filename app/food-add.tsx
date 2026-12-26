@@ -1,11 +1,13 @@
 import { keepPreviousData, useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { router, useLocalSearchParams } from 'expo-router';
 import { useEffect, useRef, useState } from 'react';
+import type { TextInput as TextInputRef } from 'react-native';
 import { ActivityIndicator, Pressable, StyleSheet, Text, TextInput, View } from 'react-native';
 
-import { api, type CreateMealRequest, type FoodItemDraft, type MealType } from '@/api';
-import { invalidateDay, useFavourites } from '@/api/hooks';
+import { api, type CreateMealRequest, type FoodItemDraft, type Meal, type MealType } from '@/api';
+import { invalidateDay, keys, useFavourites } from '@/api/hooks';
 import { Button } from '@/components/Button';
+import { Segmented } from '@/components/Controls';
 import { Icon } from '@/components/Icon';
 import { Sheet } from '@/components/Sheet';
 import { confirmLogged } from '@/components/Toast';
@@ -14,7 +16,7 @@ import { getLang, tr } from '@/lib/i18n';
 import { useMealDraft } from '@/lib/mealDraft';
 import { useToday } from '@/lib/today';
 import { PARSE_TEXT_MAX } from '@shared/api';
-import { groupByMeal, itemsTotals, mealLabel, mealTimeFor, mealTypeForTime, scale } from '@shared/nutrition';
+import { groupByMeal, itemsTotals, MEAL_ORDER, mealLabel, mealTimeFor, mealTypeForTime, scale } from '@shared/nutrition';
 import { colors, fonts, type, themed } from '@/theme';
 
 function useDebounced<T>(value: T, ms: number) {
@@ -26,7 +28,11 @@ function useDebounced<T>(value: T, ms: number) {
   return v;
 }
 
-const toItem = (i: FoodItemDraft) => ({ name: i.name, grams: i.grams, per100g: i.per100g, portionLabel: i.portionLabel ?? null });
+const toItem = (i: Pick<FoodItemDraft, 'name' | 'grams' | 'per100g' | 'portionLabel'>) => ({ name: i.name, grams: i.grams, per100g: i.per100g, portionLabel: i.portionLabel ?? null });
+
+/** After a meal is saved the picker moves on, so breakfast, lunch and dinner can be written one after another. */
+const NEXT_MEAL: Record<MealType, MealType> = { breakfast: 'lunch', lunch: 'dinner', snack: 'dinner', dinner: 'dinner' };
+const isMealType = (v: unknown): v is MealType => typeof v === 'string' && (MEAL_ORDER as string[]).includes(v);
 
 /**
  * Pievienot citādi (prototype: Food-Add.dc.html). `?mode=append` adds to the photo result instead of saving.
@@ -34,10 +40,17 @@ const toItem = (i: FoodItemDraft) => ({ name: i.name, grams: i.grams, per100g: i
  * food is a row that can be taken out before saving; amounts are changed on the result screen.
  * A whole day can be written at once, in the evening: when the text names the meals
  * ("Breakfast: … Lunch: …") the rows are shown under those meals and each is saved as its own meal.
+ * Otherwise the meal is the one picked at the top (`?meal=`, else the one that fits the clock).
+ * The sheet stays open after saving: what was added is listed with an undo and a star (favourite),
+ * the text is cleared and the picker moves to the next meal; "Done" closes it.
  */
 export default function FoodAdd() {
-  const { mode } = useLocalSearchParams<{ mode?: string }>();
-  const append = mode === 'append';
+  const params = useLocalSearchParams<{ mode?: string; meal?: string }>();
+  const append = params.mode === 'append';
+  const [meal, setMeal] = useState<MealType>(isMealType(params.meal) ? params.meal : mealTypeForTime(new Date()));
+  const input = useRef<TextInputRef>(null);
+  // Meals added while the sheet is open, newest last.
+  const [added, setAdded] = useState<Meal[]>([]);
   const date = useToday();
   const qc = useQueryClient();
   const addItems = useMealDraft((s) => s.addItems);
@@ -68,31 +81,51 @@ export default function FoodAdd() {
   // Meals already saved from this text, so that trying again after a failure adds only the rest.
   const saved = useRef<{ text: string; types: MealType[] }>({ text: '', types: [] });
 
+  /** A meal is in: list it, clear the text and get ready for the next meal. */
+  const done = (meals: Meal[]) => {
+    confirmLogged(
+      meals.length === 1
+        ? tr(`${mealLabel(meals[0]!.type, 'en')} added`, `Pierakstīts: ${mealLabel(meals[0]!.type, 'lv').toLowerCase()}`)
+        : tr(`${meals.length} meals added`, `Pievienotas ${meals.length} maltītes`),
+    );
+    invalidateDay(qc, date);
+    setAdded((a) => [...a, ...meals]);
+    setQ('');
+    const last = meals[meals.length - 1]!.type;
+    setMeal(NEXT_MEAL[last]);
+  };
+
   const log = useMutation({
     mutationFn: (req: Pick<CreateMealRequest, 'items' | 'source'>) =>
-      api.createMeal({ ...req, date, type: mealTypeForTime(new Date()), eatenAt: new Date().toISOString() }),
-    onSuccess: () => {
-      confirmLogged();
+      api.createMeal({ ...req, date, type: meal, eatenAt: mealTimeFor(meal, new Date()).toISOString() }),
+    onSuccess: (m) => done([m]),
+  });
+  const undo = useMutation({
+    mutationFn: (id: string) => api.deleteMeal(id),
+    onSuccess: (_, id) => {
+      setAdded((a) => a.filter((m) => m.id !== id));
       invalidateDay(qc, date);
-      router.back();
     },
   });
+  const star = useMutation({
+    mutationFn: (m: Meal) => api.createFavourite({ name: m.items.map((i) => i.name).join(', '), items: m.items.map(toItem) }),
+    onSuccess: () => qc.invalidateQueries({ queryKey: keys.favourites }),
+  });
+  const [starred, setStarred] = useState<string[]>([]);
 
   const logDay = useMutation({
     mutationFn: async () => {
       const now = new Date();
       if (saved.current.text !== text) saved.current = { text, types: [] };
+      const out: Meal[] = [];
       for (const g of groups) {
         if (saved.current.types.includes(g.type)) continue;
-        await api.createMeal({ date, type: g.type, eatenAt: mealTimeFor(g.type, now).toISOString(), source: 'text', items: g.items.map((r) => toItem(r.item)) });
+        out.push(await api.createMeal({ date, type: g.type, eatenAt: mealTimeFor(g.type, now).toISOString(), source: 'text', items: g.items.map((r) => toItem(r.item)) }));
         saved.current.types.push(g.type);
       }
+      return out;
     },
-    onSuccess: () => {
-      confirmLogged();
-      invalidateDay(qc, date);
-      router.back();
-    },
+    onSuccess: (meals) => (meals.length ? done(meals) : undefined),
     // Some of the meals may be in already: show them behind the sheet.
     onError: () => invalidateDay(qc, date),
   });
@@ -111,18 +144,85 @@ export default function FoodAdd() {
   /** Open the same list on the result screen, where every amount has a slider. */
   const adjust = () => {
     startItems(items, 'text');
-    if (groups.length === 1) useMealDraft.getState().setType(groups[0]!.type);
+    useMealDraft.getState().setType(groups.length === 1 ? groups[0]!.type : meal);
     router.back();
     router.push('/nutrition/result');
   };
 
+  const footer = (items.length > 0 || added.length > 0 || log.isError || logDay.isError) && (
+    <View style={{ gap: 8 }}>
+      {items.length > 0 && (
+        <Button
+          label={
+            append
+              ? tr(`Add ${formatNumber(total)} kcal to the meal`, `Pievienot ${formatNumber(total)} kcal maltītei`)
+              : groups.length > 1
+                ? tr(`Add ${groups.length} meals · ${formatNumber(total)} kcal`, `Pievienot ${groups.length} maltītes · ${formatNumber(total)} kcal`)
+                : named && groups.length === 1
+                  ? tr(`Add to ${mealLabel(groups[0]!.type, 'en').toLowerCase()} · ${formatNumber(total)} kcal`, `Pievienot: ${mealLabel(groups[0]!.type, 'lv').toLowerCase()} · ${formatNumber(total)} kcal`)
+                  : tr(`Add to ${mealLabel(meal, 'en').toLowerCase()} · ${formatNumber(total)} kcal`, `Pievienot: ${mealLabel(meal, 'lv').toLowerCase()} · ${formatNumber(total)} kcal`)
+          }
+          size="md"
+          onPress={addParsed}
+          loading={saving}
+          disabled={pending}
+          testID="add-parsed"
+        />
+      )}
+      {(log.isError || logDay.isError) && <Text style={styles.error}>{tr("Couldn't save. Please try again.", 'Neizdevās saglabāt. Mēģini vēlreiz.')}</Text>}
+      {added.length > 0 && items.length === 0 && (
+        <Button label={tr('Done', 'Gatavs')} size="md" onPress={() => router.back()} testID="food-done" />
+      )}
+    </View>
+  );
+
   return (
-    <Sheet title={append ? tr('Add a food', 'Pievienot produktu') : tr('Add another way', 'Pievienot citādi')} scroll>
+    <Sheet footer={footer || undefined} title={append ? tr('Add a food', 'Pievienot produktu') : tr('Add food', 'Pievienot ēdienu')} scroll>
+      {added.length > 0 && (
+        <View style={styles.added} testID="food-added">
+          {added.map((m) => (
+            <View key={m.id} style={styles.addedRow}>
+              <Icon name="check" color={colors.accentText} size={18} strokeWidth={2.4} />
+              <Text style={styles.addedText} numberOfLines={1}>
+                {mealLabel(m.type, getLang())} · {formatNumber(m.totals.kcal)} kcal
+              </Text>
+              <Pressable
+                onPress={() => {
+                  if (starred.includes(m.id)) return;
+                  setStarred((s) => [...s, m.id]);
+                  star.mutate(m);
+                }}
+                accessibilityRole="button"
+                accessibilityLabel={tr('Save as a favourite', 'Saglabāt kā iecienīto')}
+                aria-checked={starred.includes(m.id)}
+                style={styles.addedIcon}>
+                <Icon name={starred.includes(m.id) ? 'check' : 'star'} color={colors.accentText} size={18} />
+              </Pressable>
+              <Pressable
+                onPress={() => undo.mutate(m.id)}
+                disabled={undo.isPending}
+                accessibilityRole="button"
+                accessibilityLabel={tr(`Undo: ${mealLabel(m.type, 'en')}`, `Atsaukt: ${mealLabel(m.type, 'lv')}`)}
+                style={styles.undo}>
+                <Text style={type.link}>{tr('Undo', 'Atsaukt')}</Text>
+              </Pressable>
+            </View>
+          ))}
+        </View>
+      )}
+
       <View style={{ gap: 8 }}>
+        {!append && !named && (
+          <View style={{ gap: 8 }}>
+            <Text style={styles.label}>{added.length ? tr('Next meal', 'Nākamā maltīte') : tr('Which meal?', 'Kura maltīte?')}</Text>
+            <Segmented options={MEAL_ORDER.map((t) => ({ value: t, label: mealLabel(t, getLang()) }))} value={meal} onChange={setMeal} />
+          </View>
+        )}
         <Text style={styles.label} nativeID="food-q">
-          {tr('Write what you ate', 'Uzraksti, ko ēdi')}
+          {append || named ? tr('Write what you ate', 'Uzraksti, ko ēdi') : tr(`What did you have for ${mealLabel(meal, 'en').toLowerCase()}?`, `Ko ēdi ${MEAL_LOC[meal]}?`)}
         </Text>
         <TextInput
+          ref={input}
           value={q}
           onChangeText={setQ}
           placeholder={tr('For example: 2 eggs, 2 slices of bacon, cucumber, cocoa', 'Piemēram: 2 olas, 2 bekona šķēles, gurķis, kakao')}
@@ -132,15 +232,18 @@ export default function FoodAdd() {
           accessibilityLabel={tr('Write what you ate', 'Uzraksti, ko ēdi')}
           autoFocus
           multiline
+          scrollEnabled
           maxLength={PARSE_TEXT_MAX}
           textAlignVertical="top"
           autoCapitalize="none"
           testID="food-text"
         />
-        <Text style={type.secondary}>
-          {tr('Write everything at once — separate the foods with a comma or a new line.', 'Raksti visu uzreiz — vairākus produktus atdali ar komatu vai jaunu rindu.')}
-        </Text>
-        {!append && (
+        {!q && (
+          <Text style={type.secondary}>
+            {tr('Write everything at once — separate the foods with a comma or a new line.', 'Raksti visu uzreiz — vairākus produktus atdali ar komatu vai jaunu rindu.')}
+          </Text>
+        )}
+        {!append && !q && (
           <Text style={type.secondary}>
             {tr('The whole day? Name the meals: Breakfast: … Lunch: … Dinner: …', 'Visa diena? Nosauc maltītes: Brokastis: … Pusdienas: … Vakariņas: …')}
           </Text>
@@ -190,71 +293,81 @@ export default function FoodAdd() {
                 ) : items.length === 0 ? (
                   <Text style={type.secondary}>{tr('Everything removed — add to the list.', 'Viss noņemts — papildini sarakstu.')}</Text>
                 ) : (
-                  <Text style={type.secondary}>
-                    {items.length} {plural(items.length, tr('food', 'produkts'), tr('foods', 'produkti'))}
-                    {groups.length > 1 ? ` · ${groups.length} ${tr('meals', 'maltītes')}` : ''} · {formatNumber(total)} kcal
-                  </Text>
+                  <>
+                    <Text style={[type.secondary, { flex: 1 }]}>
+                      {items.length} {plural(items.length, tr('food', 'produkts'), tr('foods', 'produkti'))}
+                      {groups.length > 1 ? ` · ${groups.length} ${tr('meals', 'maltītes')}` : ''} · {formatNumber(total)} kcal
+                    </Text>
+                    {!append && groups.length <= 1 && (
+                      <Pressable onPress={adjust} disabled={saving} accessibilityRole="button" hitSlop={8} style={{ minHeight: 44, justifyContent: 'center' }} testID="adjust-parsed">
+                        <Text style={type.link}>{tr('Adjust amounts', 'Mainīt daudzumus')}</Text>
+                      </Pressable>
+                    )}
+                  </>
                 )}
               </View>
             )}
           </View>
         )}
-        {items.length > 0 && (
-          <Button
-            label={
-              append
-                ? tr(`Add ${formatNumber(total)} kcal to the meal`, `Pievienot ${formatNumber(total)} kcal maltītei`)
-                : groups.length > 1
-                  ? tr(`Add ${groups.length} meals · ${formatNumber(total)} kcal`, `Pievienot ${groups.length} maltītes · ${formatNumber(total)} kcal`)
-                  : tr(`Add ${formatNumber(total)} kcal`, `Pievienot ${formatNumber(total)} kcal`)
-            }
-            size="md"
-            onPress={addParsed}
-            loading={saving}
-            disabled={pending}
-            testID="add-parsed"
-          />
-        )}
-        {items.length > 0 && !append && groups.length <= 1 && (
-          <Button label={tr('Adjust amounts', 'Mainīt daudzumus')} variant="ghost" size="md" onPress={adjust} disabled={pending || saving} testID="adjust-parsed" />
-        )}
-        {(log.isError || logDay.isError) && <Text style={styles.error}>{tr("Couldn't save. Please try again.", 'Neizdevās saglabāt. Mēģini vēlreiz.')}</Text>}
       </View>
 
       {!append && (
-        <Pressable
-          onPress={() => router.replace('/nutrition/camera?mode=barcode')}
-          accessibilityRole="button"
-          style={({ pressed }) => [styles.barcode, pressed && { opacity: 0.85 }]}>
-          <Icon name="barcode" color={colors.ink} size={28} />
-          <View style={{ flex: 1 }}>
-            <Text style={styles.barcodeTitle}>{tr('Scan a barcode', 'Skenēt svītrkodu')}</Text>
-            <Text style={type.secondary}>{tr('For packaged foods', 'Iepakotiem produktiem')}</Text>
-          </View>
-          <Icon name="chevron" color={colors.ink} size={20} />
-        </Pressable>
+        <View style={{ flexDirection: 'row', gap: 10 }}>
+          <Pressable
+            onPress={() => router.replace('/nutrition/camera')}
+            accessibilityRole="button"
+            testID="food-add-photo"
+            style={({ pressed }) => [styles.barcode, pressed && { opacity: 0.85 }]}>
+            <Icon name="camera" color={colors.ink} size={24} />
+            <View style={{ flex: 1 }}>
+              <Text style={styles.barcodeTitle}>{tr('Photo', 'Foto')}</Text>
+              <Text style={type.caption}>{tr('Of your plate', 'No šķīvja')}</Text>
+            </View>
+          </Pressable>
+          <Pressable
+            onPress={() => router.replace('/nutrition/camera?mode=barcode')}
+            accessibilityRole="button"
+            style={({ pressed }) => [styles.barcode, pressed && { opacity: 0.85 }]}>
+            <Icon name="barcode" color={colors.ink} size={24} />
+            <View style={{ flex: 1 }}>
+              <Text style={styles.barcodeTitle}>{tr('Barcode', 'Svītrkods')}</Text>
+              <Text style={type.caption}>{tr('Packaged foods', 'Iepakotiem')}</Text>
+            </View>
+          </Pressable>
+        </View>
       )}
 
       {!append && (
         <View style={{ gap: 4 }}>
           <Text style={[styles.label, { paddingBottom: 4 }]}>{tr('Favourites', 'Iecienītākie')}</Text>
-          {favs.data?.length === 0 && <Text style={type.secondary}>{tr('Save a meal as a favourite and it will appear here.', 'Saglabā maltīti kā iecienīto, un tā parādīsies šeit.')}</Text>}
+          {favs.data?.length === 0 && (
+            <Text style={type.secondary}>
+              {tr(
+                'Meals you eat often, added in one tap. After adding a meal, tap the star next to it and it will appear here.',
+                'Maltītes, ko ēd bieži, — pievienojamas ar vienu pieskārienu. Pēc maltītes pievienošanas pieskaries zvaigznītei blakus tai, un tā parādīsies šeit.',
+              )}
+            </Text>
+          )}
           {favs.data?.map((f) => (
-            <View key={f.id} style={styles.fav}>
+            <Pressable
+              key={f.id}
+              onPress={() => log.mutate({ source: 'favourite', items: f.items })}
+              disabled={saving}
+              accessibilityRole="button"
+              accessibilityLabel={tr(`Add to ${mealLabel(meal, 'en').toLowerCase()}: ${f.name}`, `Pievienot (${mealLabel(meal, 'lv').toLowerCase()}): ${f.name}`)}
+              style={({ pressed }) => [styles.fav, pressed && { opacity: 0.7 }]}>
               <View style={{ flex: 1 }}>
-                <Text style={styles.favName}>{f.name}</Text>
+                <Text style={styles.favName} numberOfLines={2}>
+                  {f.name}
+                </Text>
                 <Text style={type.secondary}>
                   {formatNumber(f.totals.kcal)} kcal · {Math.round(f.totals.proteinG)} {tr('g protein', 'g olb.')}
                 </Text>
               </View>
-              <Pressable
-                onPress={() => log.mutate({ source: 'favourite', items: f.items })}
-                accessibilityRole="button"
-                accessibilityLabel={tr(`Add: ${f.name}`, `Pievienot: ${f.name}`)}
-                style={styles.favAdd}>
+              <View style={styles.favAdd}>
                 <Icon name="plus" color={colors.accentText} size={20} />
-              </Pressable>
-            </View>
+              </View>
+            </Pressable>
           ))}
         </View>
       )}
@@ -287,10 +400,18 @@ const styles = themed(() => StyleSheet.create({
   previewName: { fontFamily: fonts.body, fontSize: 15, color: colors.ink, flex: 1 },
   previewRemove: { width: 44, height: 44, marginRight: -14, alignItems: 'center', justifyContent: 'center' },
   previewKcal: { fontFamily: fonts.bodyBold, fontSize: 15, color: colors.ink },
-  barcode: { minHeight: 64, borderRadius: 18, backgroundColor: colors.chip, paddingHorizontal: 16, flexDirection: 'row', alignItems: 'center', gap: 14 },
+  barcode: { flex: 1, minHeight: 64, borderRadius: 18, backgroundColor: colors.chip, paddingHorizontal: 14, flexDirection: 'row', alignItems: 'center', gap: 10 },
   barcodeTitle: { fontFamily: fonts.bodyBold, fontSize: 16, color: colors.ink },
   fav: { flexDirection: 'row', alignItems: 'center', gap: 12, minHeight: 56, borderBottomWidth: 1, borderBottomColor: colors.divider },
   favName: { fontFamily: fonts.bodySemi, fontSize: 15, color: colors.ink },
   favAdd: { width: 44, height: 44, borderRadius: 22, backgroundColor: colors.accentSoft, alignItems: 'center', justifyContent: 'center' },
   error: { fontFamily: fonts.bodySemi, fontSize: 14, color: colors.accentDeep },
+  added: { borderRadius: 16, backgroundColor: colors.accentSoft, paddingLeft: 14, paddingVertical: 2 },
+  addedRow: { flexDirection: 'row', alignItems: 'center', gap: 8, minHeight: 44 },
+  addedText: { flex: 1, fontFamily: fonts.bodySemi, fontSize: 15, color: colors.ink },
+  addedIcon: { width: 44, height: 44, alignItems: 'center', justifyContent: 'center' },
+  undo: { minHeight: 44, paddingHorizontal: 14, justifyContent: 'center' },
 }));
+
+/** "Ko ēdi brokastīs?": the meal in the locative. */
+const MEAL_LOC: Record<MealType, string> = { breakfast: 'brokastīs', lunch: 'pusdienās', snack: 'uzkodās', dinner: 'vakariņās' };

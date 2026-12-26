@@ -208,6 +208,7 @@ const styles = themed(() => StyleSheet.create({
   pill: { flex: 1, height: 52, borderRadius: 26, borderWidth: 1, alignItems: 'center', justifyContent: 'center' },
   pillText: { fontFamily: fonts.bodySemi, fontSize: 15 },
   chip: { minHeight: 44, borderRadius: 22, borderWidth: 1, paddingHorizontal: 16, alignItems: 'center', justifyContent: 'center' },
+  multiChip: { flexDirection: 'row', gap: 6, paddingLeft: 12 },
   seg: { flexDirection: 'row', backgroundColor: colors.chip, borderRadius: 22, padding: 4, gap: 4 },
   segItem: { flex: 1, minHeight: 36, borderRadius: 18, alignItems: 'center', justifyContent: 'center', paddingHorizontal: 4 },
   segOn: {
@@ -261,6 +262,38 @@ export function ChipGroup<T extends string>({
             accessibilityRole="radio"
             aria-checked={on}
             style={[styles.chip, { backgroundColor: on ? colors.ink : colors.card, borderColor: on ? colors.ink : colors.inputBorder }]}>
+            <Text style={[styles.pillText, { color: on ? colors.onInk : colors.ink }]}>{o.label}</Text>
+          </Pressable>
+        );
+      })}
+    </View>
+  );
+}
+
+/** Wrapping multiple-choice chips (genres): tap to add, tap again to take out. Each chip ≥ 44 px tall. */
+export function MultiChipGroup<T extends string>({
+  options,
+  value,
+  onChange,
+  label,
+}: {
+  options: { value: T; label: string }[];
+  value: readonly T[];
+  onChange: (v: T[]) => void;
+  label: string;
+}) {
+  return (
+    <View style={{ flexDirection: 'row', flexWrap: 'wrap', gap: 8 }} accessibilityLabel={label}>
+      {options.map((o) => {
+        const on = value.includes(o.value);
+        return (
+          <Pressable
+            key={o.value}
+            onPress={() => onChange(on ? value.filter((v) => v !== o.value) : [...value, o.value])}
+            accessibilityRole="checkbox"
+            aria-checked={on}
+            style={[styles.chip, styles.multiChip, { backgroundColor: on ? colors.ink : colors.card, borderColor: on ? colors.ink : colors.inputBorder }]}>
+            {on && <Icon name="check" color={colors.onInk} size={16} strokeWidth={2.4} />}
             <Text style={[styles.pillText, { color: on ? colors.onInk : colors.ink }]}>{o.label}</Text>
           </Pressable>
         );

@@ -124,9 +124,22 @@ test('add a meal by text and delete it again', async ({ page }) => {
   await page.getByRole('tab', { name: 'Uzturs' }).click();
   const kcalBefore = await page.getByTestId('log-kcal').innerText();
   await page.getByRole('button', { name: 'Citādi' }).click();
+  // Breakfast first, then straight on to lunch without leaving the sheet.
+  await page.getByRole('radio', { name: 'Brokastis' }).click();
   await page.getByTestId('food-text').fill('2 olas un maize');
   await expect(page.getByText(/Olas/)).toBeVisible();
   await page.getByTestId('add-parsed').click();
+  await expect(page.getByTestId('food-added')).toContainText('Brokastis');
+  await expect(page.getByRole('radio', { name: 'Pusdienas' })).toBeChecked();
+  await expect(page.getByTestId('food-text')).toHaveValue('');
+  await page.getByTestId('food-text').fill('ābols');
+  await expect(page.getByText(/Ābols/)).toBeVisible();
+  await page.getByTestId('add-parsed').click();
+  await expect(page.getByTestId('food-added')).toContainText('Pusdienas');
+  // Lunch was a mistake: undo it.
+  await page.getByRole('button', { name: 'Atsaukt: Pusdienas' }).click();
+  await expect(page.getByTestId('food-added')).not.toContainText('Pusdienas');
+  await page.getByTestId('food-done').click();
   await expect(page.getByTestId('log-kcal')).not.toHaveText(kcalBefore);
 
   // Open the newest meal and delete it

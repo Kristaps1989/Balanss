@@ -16,7 +16,7 @@ import {
   validateAnswers,
 } from '../personality';
 import { computeSleepWindow, sleepScore } from '../sleep';
-import { activeKcalTarget, calciumTarget, computeTargets, targetSources, weeksToGoal, withDefaults } from '../targets';
+import { activeKcalTarget, calciumTarget, computeTargets, energyBreakdown, targetSources, weeksToGoal, withDefaults } from '../targets';
 
 const ilze: Profile = {
   firstName: 'Ilze',
@@ -44,6 +44,11 @@ describe('targets', () => {
       sleepMin: 450,
       activeKcal: 390,
     });
+  });
+  it('explains the energy target step by step', () => {
+    // Resting 1 429 kcal × 1,375 (lightly active) ≈ 1 965, minus the gentle deficit → 1 750.
+    expect(energyBreakdown(ilze)).toEqual({ restingKcal: 1430, maintenanceKcal: 1960, goal: 'lose', kcal: 1750 });
+    expect(energyBreakdown({ ...ilze, goals: ['health'], weightDirection: null, goalWeightKg: null }).goal).toBe('keep');
   });
   it('calcium follows the EFSA reference intake by age and fills older stored targets', () => {
     expect([calciumTarget(16), calciumTarget(20), calciumTarget(34)]).toEqual([1150, 1000, 950]);

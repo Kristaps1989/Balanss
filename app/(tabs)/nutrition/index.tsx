@@ -190,7 +190,7 @@ function EmptyMeal({ type: t, canAdd }: { type: MealType; canAdd: boolean }) {
       </View>
       {canAdd && (
         <Pressable
-          onPress={() => router.push('/nutrition/camera')}
+          onPress={() => router.push({ pathname: '/food-add', params: { meal: t } })}
           accessibilityRole="button"
           accessibilityLabel={tr(`Add: ${mealLabel(t, getLang())}`, `Pievienot: ${mealLabel(t, getLang())}`)}
           style={styles.emptyAdd}>

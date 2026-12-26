@@ -41,7 +41,7 @@ import {
   styleName,
   validateAnswers,
 } from '@shared/personality';
-import { genreLabel } from '@shared/leisure';
+import { genresLabel } from '@shared/leisure';
 
 import { getLang } from '@/lib/lang';
 import { computeSleepWindow, sleepScore } from '@shared/sleep';
@@ -302,7 +302,7 @@ const pantryFresh = () => {
 function mockLeisure(req: LeisureRequest, city: string): LeisureResponse {
   const now = Date.now();
   const at = (min: number) => new Date(now + min * 60_000).toISOString();
-  const g = genreLabel(req.kind, req.genre, getLang());
+  const g = genresLabel(req.kind, req.genres ?? (req.genre ? [req.genre] : []), getLang());
   const base = { subtitle: null, venue: null, url: null, startsAt: null };
   let items: LeisureItem[];
   if (req.kind === 'book') {

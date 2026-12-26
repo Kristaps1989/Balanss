@@ -4,7 +4,7 @@ import { z } from 'zod';
 
 import type { EventWhen, LeisureItem, LeisureKind, MovieWhere } from '../../../shared/api';
 import { pick, type Lang } from '../../../shared/i18n';
-import { genreLabel } from '../../../shared/leisure';
+import { genresLabel } from '../../../shared/leisure';
 import { AiCallError, callStructured, FALLBACK_BETA, logAiFailure, type ClaudeClient } from './claude';
 
 /**
@@ -26,7 +26,8 @@ import { AiCallError, callStructured, FALLBACK_BETA, logAiFailure, type ClaudeCl
 
 export interface LeisureQuery {
   kind: LeisureKind;
-  genre: string;
+  /** One or more keys from LEISURE_GENRES[kind]; any of them will do. */
+  genres: string[];
   where: MovieWhere | null;
   when: EventWhen | null;
   city: string;
@@ -177,18 +178,18 @@ const EXTRACT_SYSTEM: Record<Lang, string> = {
 };
 
 function searchTask(q: LeisureQuery): { task: string; allowedDomains: string[] | null } {
-  // Prompt-internal: the genre in English and as Latvian sites name it.
-  const g = `${genreLabel(q.kind, q.genre, 'en')} (${genreLabel(q.kind, q.genre, 'lv')})`;
+  // Prompt-internal: the genre(s) in English and as Latvian sites name them. Any of them will do.
+  const g = `${genresLabel(q.kind, q.genres, 'en')} (${genresLabel(q.kind, q.genres, 'lv')})`;
   const window = `between ${q.earliest.toISOString()} and ${q.windowEnd.toISOString()} (local date today: ${q.localDate}, Europe/Riga)`;
   if (q.kind === 'movie' && q.where === 'cinema')
-    return { task: `Find today's cinema screenings in ${q.city}, Latvia, genre: ${g}. Only screenings that start ${window}. Up to 6, with cinema name, start time and the URL of that film's page on the cinema's site (with showtimes/tickets), not the cinema homepage.`, allowedDomains: null };
+    return { task: `Find today's cinema screenings in ${q.city}, Latvia, genres (any of): ${g}. Only screenings that start ${window}. Up to 6, with cinema name, start time and the URL of that film's page on the cinema's site (with showtimes/tickets), not the cinema homepage.`, allowedDomains: null };
   if (q.kind === 'movie' && q.where === 'go3')
-    return { task: `Find films of genre "${g}" that are currently available on Go3 (go3.lv) in Latvia. Up to 6, each with the URL of its own go3.lv page (the film's page, not go3.lv itself or a category).`, allowedDomains: ['go3.lv'] };
+    return { task: `Find films in any of these genres: ${g}, that are currently available on Go3 (go3.lv) in Latvia. Up to 6, each with the URL of its own go3.lv page (the film's page, not go3.lv itself or a category).`, allowedDomains: ['go3.lv'] };
   if (q.kind === 'movie')
-    return { task: `Suggest up to 6 well-reviewed films of genre "${g}" that are easy to watch in Latvia now (in cinemas in ${q.city}, on Go3, or other services). Give the URL of the film's own page on the service where it is available.`, allowedDomains: null };
+    return { task: `Suggest up to 6 well-reviewed films in any of these genres: ${g}, that are easy to watch in Latvia now (in cinemas in ${q.city}, on Go3, or other services). Give the URL of the film's own page on the service where it is available.`, allowedDomains: null };
   if (q.kind === 'book')
-    return { task: `Suggest up to 6 well-loved books of genre "${g}" that are available in Latvian (or widely read in Latvia). Give author and the URL of the book's own product page at a Latvian bookshop (e.g. Jānis Roze, Zvaigzne ABC, Globuss) or a library catalogue entry — not a shop homepage or search page.`, allowedDomains: null };
-  return { task: `Find public events in or near ${q.city}, Latvia, of type "${g}", that start ${window}. Up to 6, with venue, exact start time and the URL of that event's own page (ticket page or organiser page), not the venue homepage. Skip anything already sold out or cancelled.`, allowedDomains: null };
+    return { task: `Suggest up to 6 well-loved books in any of these genres: ${g}, that are available in Latvian (or widely read in Latvia). Give author and the URL of the book's own product page at a Latvian bookshop (e.g. Jānis Roze, Zvaigzne ABC, Globuss) or a library catalogue entry — not a shop homepage or search page.`, allowedDomains: null };
+  return { task: `Find public events in or near ${q.city}, Latvia, of any of these types: ${g}, that start ${window}. Up to 6, with venue, exact start time and the URL of that event's own page (ticket page or organiser page), not the venue homepage. Skip anything already sold out or cancelled.`, allowedDomains: null };
 }
 
 /** Step 1: a web-search turn. Returns the notes and every URL the search returned. */
@@ -312,7 +313,8 @@ export function curatedResult(q: LeisureQuery, reason: 'live_empty' | 'unavailab
   const work = (w: Work) => (lang === 'en' ? (w.en ?? w.lv) : w.lv);
   const items: RawListing[] = [];
   if (q.kind === 'book') {
-    for (const [title, author] of (BOOKS[q.genre] ?? BOOKS.novel!).map(work)) {
+    const books = q.genres.flatMap((k) => BOOKS[k] ?? []);
+    for (const [title, author] of (books.length ? books : BOOKS.novel!).slice(0, 6).map(work)) {
       items.push({
         title,
         subtitle: author,
@@ -324,7 +326,7 @@ export function curatedResult(q: LeisureQuery, reason: 'live_empty' | 'unavailab
       });
     }
   } else if (q.kind === 'movie') {
-    for (const [title, sub] of (MOVIES[q.genre] ?? []).map(work)) {
+    for (const [title, sub] of q.genres.flatMap((k) => MOVIES[k] ?? []).slice(0, 5).map(work)) {
       items.push({
         title,
         subtitle: sub,
@@ -339,8 +341,8 @@ export function curatedResult(q: LeisureQuery, reason: 'live_empty' | 'unavailab
       title: t('Film night at home', 'Filmu vakars mājās'),
       subtitle: null,
       description: t(
-        `Pick something from your own list (${genreLabel('movie', q.genre, 'en').toLowerCase()}), invite someone close and make a pot of tea.`,
-        `Izvēlies ${genreLabel('movie', q.genre, 'lv').toLowerCase()} no sava saraksta, uzaicini kādu tuvu cilvēku un uztaisi tēju.`,
+        `Pick something from your own list (${genresLabel('movie', q.genres, 'en').toLowerCase()}), invite someone close and make a pot of tea.`,
+        `Izvēlies ${genresLabel('movie', q.genres, 'lv').toLowerCase()} no sava saraksta, uzaicini kādu tuvu cilvēku un uztaisi tēju.`,
       ),
       startsAt: null,
       venue: null,
@@ -389,7 +391,7 @@ export const fakeLeisureEngine: LeisureEngine = {
     const at = (min: number) => new Date(q.now.getTime() + min * 60_000).toISOString();
     // A start that is inside the window whatever the time of day: 90 min after the earliest start, or halfway to the window end.
     const inWindow = (plusMin = 0) => new Date(Math.min(q.earliest.getTime() + (90 + plusMin) * 60_000, (q.earliest.getTime() + q.windowEnd.getTime()) / 2 + plusMin * 60_000)).toISOString();
-    const g = genreLabel(q.kind, q.genre, q.lang);
+    const g = genresLabel(q.kind, q.genres, q.lang);
     const t = (en: string, lv: string) => pick(q.lang, en, lv);
     let raw: RawListing[];
     let urls: string[];

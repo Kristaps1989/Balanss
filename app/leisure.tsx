@@ -6,7 +6,7 @@ import { api, ApiError, type EventWhen, type LeisureItem, type LeisureKind, type
 import { keys, useMe } from '@/api/hooks';
 import { Button } from '@/components/Button';
 import { Card } from '@/components/Card';
-import { ChipGroup, PillChoice, Segmented } from '@/components/Controls';
+import { ChipGroup, MultiChipGroup, PillChoice, Segmented } from '@/components/Controls';
 import { BackButton } from '@/components/Header';
 import { Icon } from '@/components/Icon';
 import { Screen } from '@/components/Screen';
@@ -38,7 +38,7 @@ export default function Leisure() {
   const me = useMe();
   const [editCity, setEditCity] = useState(false);
   const [kind, setKind] = useState<LeisureKind>('movie');
-  const [genre, setGenre] = useState<string | null>(null);
+  const [genres, setGenres] = useState<string[]>([]);
   const [where, setWhere] = useState<MovieWhere>('cinema');
   const [when, setWhen] = useState<EventWhen>('today');
   const city = me.data?.leisureCity ?? null;
@@ -52,7 +52,7 @@ export default function Leisure() {
     },
   });
   const search = useMutation({
-    mutationFn: () => api.suggestLeisure({ kind, genre: genre!, ...(kind === 'movie' ? { where } : {}), ...(kind === 'event' ? { when } : {}) }),
+    mutationFn: () => api.suggestLeisure({ kind, genres, ...(kind === 'movie' ? { where } : {}), ...(kind === 'event' ? { when } : {}) }),
   });
   const change = (fn: () => void) => {
     fn();
@@ -92,17 +92,18 @@ export default function Leisure() {
 
       {city && !editCity && (
         <>
-          <Segmented options={LEISURE_KINDS.map((k) => ({ value: k.key, label: loc(k.label) }))} value={kind} onChange={(k) => change(() => (setKind(k), setGenre(null)))} />
+          <Segmented options={LEISURE_KINDS.map((k) => ({ value: k.key, label: loc(k.label) }))} value={kind} onChange={(k) => change(() => (setKind(k), setGenres([])))} />
 
           <View style={{ gap: 10 }}>
             <Text style={type.section}>
               {kind === 'movie' ? tr('What kind of film?', 'Kāda filma?') : kind === 'book' ? tr('What kind of book?', 'Kāda grāmata?') : tr('What kind of event?', 'Kāds pasākums?')}
             </Text>
-            <ChipGroup
-              label={tr('Genre', 'Žanrs')}
+            <Text style={type.caption}>{tr('Pick as many as you like.', 'Vari izvēlēties vairākus.')}</Text>
+            <MultiChipGroup
+              label={tr('Genres', 'Žanri')}
               options={LEISURE_GENRES[kind].map((g) => ({ value: g.key, label: loc(g.label) }))}
-              value={genre}
-              onChange={(g) => change(() => setGenre(g))}
+              value={genres}
+              onChange={(g) => change(() => setGenres(g))}
             />
           </View>
 
@@ -119,7 +120,7 @@ export default function Leisure() {
             </View>
           )}
 
-          <Button label={tr('Find ideas', 'Meklēt idejas')} icon="sparkle" onPress={() => search.mutate()} disabled={!genre || search.isPending} testID="leisure-search" />
+          <Button label={tr('Find ideas', 'Meklēt idejas')} icon="sparkle" onPress={() => search.mutate()} disabled={!genres.length || search.isPending} testID="leisure-search" />
 
           {search.isPending && (
             <Loading label={tr('Looking for what is on now… this can take up to half a minute.', 'Meklēju, kas notiek tagad… tas var aizņemt līdz pusminūtei.')} />

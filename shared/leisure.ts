@@ -72,5 +72,12 @@ export const EVENT_WHEN: { key: EventWhen; label: Loc }[] = [
 
 export const genreLabel = (kind: LeisureKind, key: string, lang: Lang) => LEISURE_GENRES[kind].find((g) => g.key === key)?.label[lang] ?? key;
 
+/** Several genres in one phrase: "Comedy or drama" / "Komēdija vai drāma". */
+export function genresLabel(kind: LeisureKind, keys: readonly string[], lang: Lang): string {
+  const names = keys.map((k, i) => (i === 0 ? genreLabel(kind, k, lang) : genreLabel(kind, k, lang).toLowerCase()));
+  if (names.length <= 1) return names[0] ?? '';
+  return `${names.slice(0, -1).join(', ')} ${lang === 'lv' ? 'vai' : 'or'} ${names[names.length - 1]}`;
+}
+
 /** Daily per-user limit for live searches (each one costs a web search). */
 export const LEISURE_DAILY_LIMIT = 15;
