@@ -160,3 +160,38 @@ test('trends show the last 7 days', async ({ page }) => {
   await expect(page.getByText(/mērķis 1\s750/)).toBeVisible();
   await expect(page.getByText(/vidēji/).first()).toBeVisible();
 });
+
+test('fill in a missed day with one box per meal', async ({ page }) => {
+  await signIn(page, 'ilze@piemers.lv');
+  await page.getByRole('tab', { name: 'Uzturs' }).click();
+  await page.getByRole('button', { name: 'Iepriekšējā diena' }).click();
+  await expect(page.getByTestId('day-label')).toHaveText('Vakar');
+  const kcalBefore = await page.getByTestId('log-kcal').innerText();
+  await page.getByTestId('add-past-day').click();
+  // An earlier day opens as the whole day, on that day.
+  await expect(page.getByRole('radio', { name: 'Visa diena' })).toBeChecked();
+  await expect(page.getByRole('radio', { name: 'Vakar' })).toBeChecked();
+  // No meal names to type: each box is its meal.
+  await page.getByTestId('food-text-breakfast').fill('2 olas un maize');
+  await page.getByTestId('food-text-dinner').fill('ābols');
+  await expect(page.getByTestId('food-rows-breakfast')).toContainText('Olas');
+  await expect(page.getByTestId('food-rows-dinner')).toContainText('Ābols');
+  await expect(page.getByTestId('add-parsed')).toContainText('Pievienot 2 maltītes');
+  await expect(page.getByTestId('add-parsed')).toContainText('Vakar');
+  await page.getByTestId('add-parsed').click();
+  await expect(page.getByTestId('food-added')).toContainText('Brokastis · Vakar');
+  await expect(page.getByTestId('food-added')).toContainText('Vakariņas · Vakar');
+  // Undone and written again in the same words: it is saved again.
+  await page.getByRole('button', { name: 'Atsaukt: Vakariņas' }).click();
+  await expect(page.getByTestId('food-added')).not.toContainText('Vakariņas');
+  await page.getByRole('button', { name: 'Atsaukt: Brokastis' }).click();
+  await expect(page.getByTestId('food-added')).toHaveCount(0);
+  await page.getByTestId('food-text-breakfast').fill('2 olas un maize');
+  await page.getByTestId('food-text-dinner').fill('ābols');
+  await expect(page.getByTestId('add-parsed')).toContainText('Pievienot 2 maltītes');
+  await page.getByTestId('add-parsed').click();
+  await expect(page.getByTestId('food-added')).toContainText('Vakariņas · Vakar');
+  await page.getByTestId('food-done').click();
+  await expect(page.getByTestId('day-label')).toHaveText('Vakar');
+  await expect(page.getByTestId('log-kcal')).not.toHaveText(kcalBefore);
+});

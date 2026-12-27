@@ -1,4 +1,5 @@
 import type { MealType, Nutrients } from './api';
+import { parseISODate, toISODate } from './dates';
 import type { Lang, Loc } from './i18n';
 
 export const ZERO: Nutrients = { kcal: 0, proteinG: 0, carbsG: 0, fatG: 0, fibreG: 0, calciumMg: 0 };
@@ -61,6 +62,17 @@ export function mealTimeFor(type: MealType, now: Date): Date {
   const d = new Date(now);
   d.setHours(MEAL_HOUR[type], 0, 0, 0);
   return d.getTime() > now.getTime() ? now : d;
+}
+
+/**
+ * When a meal logged for `date` was probably eaten: today as `mealTimeFor`, an earlier day at
+ * that meal's usual hour (a missed day written down later).
+ */
+export function mealTimeOn(type: MealType, date: string, now: Date): Date {
+  if (date >= toISODate(now)) return mealTimeFor(type, now);
+  const d = parseISODate(date);
+  d.setHours(MEAL_HOUR[type], 0, 0, 0);
+  return d;
 }
 
 /**

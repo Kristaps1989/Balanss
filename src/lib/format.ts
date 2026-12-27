@@ -95,6 +95,19 @@ export function dayLabel(date: string, today: string): string {
   return `${name}, ${d}.${String(m).padStart(2, '0')}.`;
 }
 
+const WEEKDAYS_SHORT_EN = ['Sun', 'Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat'];
+const WEEKDAYS_SHORT_LV = ['Sv', 'Pr', 'Ot', 'Tr', 'Ce', 'Pk', 'Se'];
+
+/** Short day for a chip: "Today", "Yesterday", "Wed 23" / "Šodien", "Vakar", "Tr 23". */
+export function dayShort(date: string, today: string): string {
+  if (date === today) return tr('Today', 'Šodien');
+  const [y, m, d] = date.split('-').map(Number);
+  const dt = new Date(y, m - 1, d);
+  const [ty, tm, td] = today.split('-').map(Number);
+  if (Math.round((new Date(ty, tm - 1, td).getTime() - dt.getTime()) / 86400000) === 1) return tr('Yesterday', 'Vakar');
+  return `${(getLang() === 'lv' ? WEEKDAYS_SHORT_LV : WEEKDAYS_SHORT_EN)[dt.getDay()]} ${d}`;
+}
+
 /** Workout day label: "Today 09:30", "Friday" / "Šodien 09:30", "Piektdien" */
 export function workoutWhen(iso: string, today: string): string {
   const d = new Date(iso);

@@ -12,20 +12,22 @@ import { IconButton } from '@/components/Header';
 import { Icon } from '@/components/Icon';
 import { Slider } from '@/components/Slider';
 import { confirmLogged } from '@/components/Toast';
-import { formatNumber, grams as fmtGrams, plural } from '@/lib/format';
+import { dayShort, formatNumber, grams as fmtGrams, plural } from '@/lib/format';
 import { getLang, tr } from '@/lib/i18n';
 import { useMealDraft, type DraftItem } from '@/lib/mealDraft';
 import { portionMax } from '@/lib/portion';
 import { useToday } from '@/lib/today';
-import { MEAL_ORDER, itemsTotals, mealLabel, scale } from '@shared/nutrition';
+import { MEAL_ORDER, itemsTotals, mealLabel, mealTimeOn, scale } from '@shared/nutrition';
 import { colors, fonts, radius, type, themed } from '@/theme';
 
 /** Foto · rezultāts (prototype: Food-Result.dc.html). */
 export default function Result() {
   const insets = useSafeAreaInsets();
   const qc = useQueryClient();
-  const date = useToday();
+  const today = useToday();
   const draft = useMealDraft();
+  // Text entry for an earlier day carries that day; photos are always today.
+  const date = draft.date && draft.date < today ? draft.date : today;
   const [pickType, setPickType] = useState(false);
   const items = draft.items;
   const totals = itemsTotals(items);
@@ -35,7 +37,7 @@ export default function Result() {
       api.createMeal({
         date,
         type: draft.type,
-        eatenAt: draft.takenAt ?? new Date().toISOString(),
+        eatenAt: date !== today ? mealTimeOn(draft.type, date, new Date()).toISOString() : (draft.takenAt ?? new Date().toISOString()),
         source: draft.source,
         photoUrl: draft.photoUrl,
         items: items.filter((i) => i.grams > 0).map((i) => ({ name: i.name, grams: i.grams, per100g: i.per100g, portionLabel: i.portionLabel ?? null })),
@@ -83,7 +85,10 @@ export default function Result() {
               accessibilityRole="button"
               accessibilityLabel={tr(`Meal: ${mealLabel(draft.type, getLang())}. Change`, `Maltīte: ${mealLabel(draft.type, getLang())}. Mainīt`)}
               style={styles.typeBtn}>
-              <Text style={styles.typeText}>{mealLabel(draft.type, getLang())}</Text>
+              <Text style={styles.typeText}>
+                {mealLabel(draft.type, getLang())}
+                {date !== today ? ` · ${dayShort(date, today)}` : ''}
+              </Text>
               <Icon name="chevron" color={colors.ink} size={16} />
             </Pressable>
           </View>

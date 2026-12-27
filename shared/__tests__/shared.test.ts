@@ -2,7 +2,7 @@ import { describe, expect, it } from 'vitest';
 
 import type { Profile } from '../api';
 import { addDays, ageOn, lastNDates, minToHm, mondayOf } from '../dates';
-import { groupByMeal, itemsTotals, mealTimeFor, mealTypeForTime, scale } from '../nutrition';
+import { groupByMeal, itemsTotals, mealTimeFor, mealTimeOn, mealTypeForTime, scale } from '../nutrition';
 import {
   PERSONALITY_ITEMS,
   SAMPLE_ANSWERS,
@@ -204,6 +204,15 @@ describe('nutrition', () => {
     const morning = new Date(2026, 8, 28, 9, 0);
     expect(mealTimeFor('dinner', morning)).toBe(morning);
     expect(mealTimeFor('lunch', morning).getTime()).toBeLessThanOrEqual(morning.getTime());
+  });
+
+  it('puts meals of an earlier day at their usual hour on that day', () => {
+    const now = new Date(2026, 8, 28, 9, 0);
+    const d = mealTimeOn('dinner', '2026-09-26', now);
+    expect([d.getFullYear(), d.getMonth(), d.getDate(), d.getHours()]).toEqual([2026, 8, 26, 19]);
+    expect(mealTimeOn('breakfast', '2026-09-27', now).getHours()).toBe(8);
+    // Today behaves as before.
+    expect(mealTimeOn('dinner', '2026-09-28', now)).toBe(now);
   });
 });
 
