@@ -107,6 +107,13 @@ test('type a whole list, take one food out, change amounts and save', async ({ p
   await expect(page.getByTestId('result')).toBeVisible();
   await expect(page.getByText('Kakao ar pienu')).toBeVisible();
   await expect(page.getByText('Gurķis')).toHaveCount(0);
+
+  // Back returns to the sheet with the text, and the food taken out stays out
+  await page.getByRole('button', { name: 'Atpakaļ', exact: true }).click();
+  await expect(page.getByTestId('food-text')).toHaveValue(/2 bacons/);
+  await expect(page.getByText(/3 produkti/)).toBeVisible();
+  await page.getByTestId('adjust-parsed').click();
+  await expect(page.getByTestId('result')).toBeVisible();
   await page.getByTestId('save-meal').click();
   await expect(page.getByTestId('food-log')).toBeVisible();
   await expect(page.getByTestId('log-kcal')).not.toHaveText(kcalBefore);

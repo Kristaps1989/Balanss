@@ -12,6 +12,15 @@ export interface DraftItem extends FoodItemDraft {
   picked?: string;
 }
 
+/** What was written in the food sheet, so that Back from the result screen returns to it. */
+export interface TypedFood {
+  text: string;
+  meal: MealType;
+  date: string;
+  /** Foods taken out, per parsed text (as in the sheet). */
+  removed: { text: string; idx: number[] };
+}
+
 interface MealDraftState {
   photo: PreparedPhoto | null;
   takenAt: string | null;
@@ -19,6 +28,8 @@ interface MealDraftState {
   type: MealType;
   /** The day the meal is for; null means today. */
   date: string | null;
+  /** Set when the list came from the food sheet. */
+  typed: TypedFood | null;
   photoUrl: string | null;
   items: DraftItem[];
   analysis: AnalyzeMealResponse | null;
@@ -32,6 +43,7 @@ interface MealDraftState {
   removeItem(key: string): void;
   setType(t: MealType): void;
   setDate(d: string | null): void;
+  setTyped(t: TypedFood): void;
   reset(): void;
 }
 
@@ -44,6 +56,7 @@ const initial = {
   source: 'photo' as MealSource,
   type: 'lunch' as MealType,
   date: null as string | null,
+  typed: null as TypedFood | null,
   photoUrl: null,
   items: [] as DraftItem[],
   analysis: null,
@@ -61,5 +74,6 @@ export const useMealDraft = create<MealDraftState>((set) => ({
   removeItem: (key) => set((s) => ({ items: s.items.filter((i) => i.key !== key) })),
   setType: (type) => set({ type }),
   setDate: (date) => set({ date }),
+  setTyped: (typed) => set({ typed }),
   reset: () => set(initial),
 }));

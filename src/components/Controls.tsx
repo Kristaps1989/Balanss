@@ -101,7 +101,10 @@ export function Segmented<T extends string | number>({
             accessibilityRole="radio"
             aria-checked={on}
             style={[styles.segItem, on && styles.segOn]}>
-            <Text style={styles.segText}>{o.label}</Text>
+            {/* One word never breaks in the middle: with large text it shrinks to fit instead. */}
+            <Text style={styles.segText} {...(/\s/.test(o.label) ? null : { numberOfLines: 1, adjustsFontSizeToFit: true })}>
+              {o.label}
+            </Text>
           </Pressable>
         );
       })}
