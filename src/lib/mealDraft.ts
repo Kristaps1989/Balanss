@@ -17,6 +17,8 @@ interface MealDraftState {
   takenAt: string | null;
   source: MealSource;
   type: MealType;
+  /** The day the meal is for; null means today. */
+  date: string | null;
   photoUrl: string | null;
   items: DraftItem[];
   analysis: AnalyzeMealResponse | null;
@@ -29,6 +31,7 @@ interface MealDraftState {
   updateItem(key: string, patch: Partial<DraftItem>): void;
   removeItem(key: string): void;
   setType(t: MealType): void;
+  setDate(d: string | null): void;
   reset(): void;
 }
 
@@ -40,6 +43,7 @@ const initial = {
   takenAt: null,
   source: 'photo' as MealSource,
   type: 'lunch' as MealType,
+  date: null as string | null,
   photoUrl: null,
   items: [] as DraftItem[],
   analysis: null,
@@ -56,5 +60,6 @@ export const useMealDraft = create<MealDraftState>((set) => ({
   updateItem: (key, patch) => set((s) => ({ items: s.items.map((i) => (i.key === key ? { ...i, ...patch } : i)) })),
   removeItem: (key) => set((s) => ({ items: s.items.filter((i) => i.key !== key) })),
   setType: (type) => set({ type }),
+  setDate: (date) => set({ date }),
   reset: () => set(initial),
 }));

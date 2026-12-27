@@ -80,7 +80,7 @@ export default function AddSheet() {
         </View>
         <View style={{ flex: 1 }}>
           <Text style={styles.tileLabel}>{tr('Write what you ate', 'Uzraksti, ko ēdi')}</Text>
-          <Text style={styles.tileHint}>{tr('One meal or the whole day · favourites · barcode', 'Viena maltīte vai visa diena · iecienītākie · svītrkods')}</Text>
+          <Text style={styles.tileHint}>{tr('One meal or the whole day · also for earlier days · favourites', 'Viena maltīte vai visa diena · arī par iepriekšējām dienām · iecienītākie')}</Text>
         </View>
         <Icon name="chevron" color={colors.caption} size={20} />
       </Pressable>

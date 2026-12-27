@@ -12,7 +12,7 @@ import { Icon } from '@/components/Icon';
 import { ProgressBar } from '@/components/ProgressBar';
 import { Screen } from '@/components/Screen';
 import { ErrorState, Loading } from '@/components/States';
-import { dayLabel, formatNumber, grams, plural, timeOf } from '@/lib/format';
+import { dayLabel, dayShort, formatNumber, grams, plural, timeOf } from '@/lib/format';
 import { getLang, tr } from '@/lib/i18n';
 import { useToday } from '@/lib/today';
 import { addDays } from '@shared/dates';
@@ -110,18 +110,27 @@ export default function FoodLog() {
         </View>
       </Card>
 
-      {isToday && (
+      {isToday ? (
         <View style={{ flexDirection: 'row', gap: 10 }}>
           <Button label={tr('Photo', 'Foto')} icon="camera" onPress={() => router.push('/nutrition/camera')} style={{ flex: 1 }} size="md" />
           <Button label={tr('Other ways', 'Citādi')} icon="text" variant="light" onPress={() => router.push('/food-add')} style={{ flex: 1 }} size="md" />
         </View>
+      ) : (
+        <Button
+          label={tr(`Add food · ${dayShort(date, today)}`, `Pievienot ēdienu · ${dayShort(date, today)}`)}
+          icon="plus"
+          variant="light"
+          size="md"
+          onPress={() => router.push({ pathname: '/food-add', params: { date } })}
+          testID="add-past-day"
+        />
       )}
 
       {MEAL_ORDER.map((t) => {
         const list = byType.get(t);
         if (list?.length) return <MealCard key={t} type={t} meals={list} date={date} />;
         if (t === 'snack') return null;
-        return <EmptyMeal key={t} type={t} canAdd={isToday} />;
+        return <EmptyMeal key={t} type={t} date={date} isToday={isToday} />;
       })}
 
       {isToday && (
@@ -181,22 +190,20 @@ function MealCard({ type: t, meals, date }: { type: MealType; meals: Meal[]; dat
   );
 }
 
-function EmptyMeal({ type: t, canAdd }: { type: MealType; canAdd: boolean }) {
+function EmptyMeal({ type: t, date, isToday }: { type: MealType; date: string; isToday: boolean }) {
   return (
     <View style={styles.empty}>
       <View>
         <Text style={type.section}>{mealLabel(t, getLang())}</Text>
-        <Text style={type.secondary}>{canAdd ? tr('Nothing added yet', 'Vēl nav pievienotas') : tr('Nothing added', 'Nav pievienotas')}</Text>
+        <Text style={type.secondary}>{isToday ? tr('Nothing added yet', 'Vēl nav pievienotas') : tr('Nothing added', 'Nav pievienotas')}</Text>
       </View>
-      {canAdd && (
-        <Pressable
-          onPress={() => router.push({ pathname: '/food-add', params: { meal: t } })}
-          accessibilityRole="button"
-          accessibilityLabel={tr(`Add: ${mealLabel(t, getLang())}`, `Pievienot: ${mealLabel(t, getLang())}`)}
-          style={styles.emptyAdd}>
-          <Icon name="plus" color={colors.accentText} />
-        </Pressable>
-      )}
+      <Pressable
+        onPress={() => router.push({ pathname: '/food-add', params: isToday ? { meal: t } : { meal: t, date } })}
+        accessibilityRole="button"
+        accessibilityLabel={tr(`Add: ${mealLabel(t, getLang())}`, `Pievienot: ${mealLabel(t, getLang())}`)}
+        style={styles.emptyAdd}>
+        <Icon name="plus" color={colors.accentText} />
+      </Pressable>
     </View>
   );
 }
