@@ -8,20 +8,26 @@ import { colors, radius, space, type, themed } from '@/theme';
 
 import { IconButton } from './Header';
 
-/** Bottom sheet used by transparent-modal routes (prototype: Add-Sheet, Food-Add). */
-/** `footer` stays pinned under the scrolling body, so the main action is visible above the keyboard. */
-export function Sheet({ title, children, onClose, scroll, footer }: { title: string; children: ReactNode; onClose?: () => void; scroll?: boolean; footer?: ReactNode }) {
-  const insets = useSafeAreaInsets();
-  // With the keyboard up the sheet sits on top of it: the room kept for the gesture bar is not needed.
-  const [keyboard, setKeyboard] = useState(false);
+/** Whether the on-screen keyboard is up. */
+export function useKeyboardOpen(): boolean {
+  const [open, setOpen] = useState(false);
   useEffect(() => {
-    const show = Keyboard.addListener('keyboardDidShow', () => setKeyboard(true));
-    const hide = Keyboard.addListener('keyboardDidHide', () => setKeyboard(false));
+    const show = Keyboard.addListener('keyboardDidShow', () => setOpen(true));
+    const hide = Keyboard.addListener('keyboardDidHide', () => setOpen(false));
     return () => {
       show.remove();
       hide.remove();
     };
   }, []);
+  return open;
+}
+
+/** Bottom sheet used by transparent-modal routes (prototype: Add-Sheet, Food-Add). */
+/** `footer` stays pinned under the scrolling body, so the main action is visible above the keyboard. */
+export function Sheet({ title, children, onClose, scroll, footer }: { title: string; children: ReactNode; onClose?: () => void; scroll?: boolean; footer?: ReactNode }) {
+  const insets = useSafeAreaInsets();
+  // With the keyboard up the sheet sits on top of it: the room kept for the gesture bar is not needed.
+  const keyboard = useKeyboardOpen();
   const close = onClose ?? (() => router.back());
   const body = <View style={{ gap: space.lg }}>{children}</View>;
   return (

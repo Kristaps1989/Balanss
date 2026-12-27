@@ -2,14 +2,14 @@ import { keepPreviousData, useMutation, useQueries, useQueryClient } from '@tans
 import { router, useLocalSearchParams } from 'expo-router';
 import { useEffect, useRef, useState } from 'react';
 import type { TextInput as TextInputRef } from 'react-native';
-import { ActivityIndicator, Pressable, ScrollView, StyleSheet, Text, TextInput, View } from 'react-native';
+import { ActivityIndicator, Keyboard, Pressable, ScrollView, StyleSheet, Text, TextInput, View } from 'react-native';
 
 import { api, type CreateMealRequest, type FoodItemDraft, type Meal, type MealType } from '@/api';
 import { invalidateDay, keys, useFavourites } from '@/api/hooks';
 import { Button } from '@/components/Button';
 import { Segmented } from '@/components/Controls';
 import { Icon } from '@/components/Icon';
-import { Sheet } from '@/components/Sheet';
+import { Sheet, useKeyboardOpen } from '@/components/Sheet';
 import { confirmLogged } from '@/components/Toast';
 import { dayShort, formatNumber, plural } from '@/lib/format';
 import { getLang, tr } from '@/lib/i18n';
@@ -53,7 +53,10 @@ const NO_DRAFTS: Drafts = { breakfast: '', lunch: '', snack: '', dinner: '' };
  * the text is cleared and the picker moves to the next meal; "Done" closes it.
  */
 export default function FoodAdd() {
-  const params = useLocalSearchParams<{ mode?: string; meal?: string; date?: string }>();
+  const params = useLocalSearchParams<{ mode?: string; meal?: string; date?: string; resume?: string }>();
+  // Back from the result screen: the text is there again, as it was left.
+  const [resumed] = useState(() => (params.resume ? useMealDraft.getState().typed : null));
+  const keyboard = useKeyboardOpen();
   const append = params.mode === 'append';
   const today = useToday();
   const earliest = addDays(today, -DAYS_BACK);
@@ -84,7 +87,7 @@ export default function FoodAdd() {
   const addItems = useMealDraft((s) => s.addItems);
   const startItems = useMealDraft((s) => s.startItems);
   const favs = useFavourites();
-  const [q, setQ] = useState('');
+  const [q, setQ] = useState(resumed?.text ?? '');
   // Whole day: one box per meal.
   const [drafts, setDrafts] = useState<Drafts>(NO_DRAFTS);
   // What is parsed: the one text, or each meal's box with its meal.
@@ -110,7 +113,7 @@ export default function FoodAdd() {
   // A box belongs to its meal, whatever the words in it say.
   const all: FoodItemDraft[] = parts.flatMap((p, n) => (p.text.length >= 2 ? (parsed[n]?.data?.items ?? []).map((i) => (p.meal ? { ...i, meal: p.meal } : i)) : []));
   // Rows the user took out, remembered per parsed text: a new parse starts with everything in.
-  const [removed, setRemoved] = useState<{ text: string; idx: number[] }>({ text: '', idx: [] });
+  const [removed, setRemoved] = useState<{ text: string; idx: number[] }>(resumed?.removed ?? { text: '', idx: [] });
   const hidden = removed.text === text ? removed.idx : [];
   const items = all.filter((_, k) => !hidden.includes(k));
   const total = itemsTotals(items).kcal;
@@ -256,15 +259,44 @@ export default function FoodAdd() {
 
   /** Open the same list on the result screen, where every amount has a slider. */
   const adjust = () => {
+    Keyboard.dismiss();
     startItems(items, 'text');
     useMealDraft.getState().setType(groups.length === 1 ? groups[0]!.type : meal);
     useMealDraft.getState().setDate(date);
+    useMealDraft.getState().setTyped({ text: q, meal, date, removed });
     router.back();
     router.push('/nutrition/result');
   };
 
   const footer = (items.length > 0 || added.length > 0 || log.isError || logDay.isError) && (
     <View style={{ gap: 8 }}>
+      {/* Pinned with the button: at the end of the list the keyboard would hide it. */}
+      {items.length > 0 && !dayMode && (
+        <View style={styles.summaryRow}>
+          <View style={{ flex: 1 }}>
+            <Text style={type.secondary}>
+              {items.length} {plural(items.length, tr('food', 'produkts'), tr('foods', 'produkti'))}
+              {groups.length > 1 ? ` · ${groups.length} ${tr('meals', 'maltītes')}` : ''} · {formatNumber(total)} kcal
+            </Text>
+            {/* The keyboard covers the list itself: say here what was understood. */}
+            {keyboard && (
+              <Text style={type.caption} numberOfLines={1}>
+                {items.map((i) => i.name).join(' · ')}
+              </Text>
+            )}
+          </View>
+          {pending ? (
+            <ActivityIndicator color={colors.accent} />
+          ) : (
+            !append &&
+            groups.length <= 1 && (
+              <Pressable onPress={adjust} disabled={saving} accessibilityRole="button" style={styles.adjust} testID="adjust-parsed">
+                <Text style={type.link}>{tr('Adjust amounts', 'Mainīt daudzumus')}</Text>
+              </Pressable>
+            )
+          )}
+        </View>
+      )}
       {items.length > 0 && (
         <Button
           label={
@@ -449,24 +481,12 @@ export default function FoodAdd() {
                 </View>
               ))
             )}
-            {all.length > 0 && (
+            {all.length > 0 && items.length === 0 && (
               <View style={styles.previewRow}>
                 {pending ? (
                   <ActivityIndicator color={colors.accent} />
-                ) : items.length === 0 ? (
-                  <Text style={type.secondary}>{tr('Everything removed — add to the list.', 'Viss noņemts — papildini sarakstu.')}</Text>
                 ) : (
-                  <>
-                    <Text style={[type.secondary, { flex: 1 }]}>
-                      {items.length} {plural(items.length, tr('food', 'produkts'), tr('foods', 'produkti'))}
-                      {groups.length > 1 ? ` · ${groups.length} ${tr('meals', 'maltītes')}` : ''} · {formatNumber(total)} kcal
-                    </Text>
-                    {!append && groups.length <= 1 && (
-                      <Pressable onPress={adjust} disabled={saving} accessibilityRole="button" hitSlop={8} style={{ minHeight: 44, justifyContent: 'center' }} testID="adjust-parsed">
-                        <Text style={type.link}>{tr('Adjust amounts', 'Mainīt daudzumus')}</Text>
-                      </Pressable>
-                    )}
-                  </>
+                  <Text style={type.secondary}>{tr('Everything removed — add to the list.', 'Viss noņemts — papildini sarakstu.')}</Text>
                 )}
               </View>
             )}
@@ -557,6 +577,8 @@ const styles = themed(() => StyleSheet.create({
   },
   preview: { borderRadius: 16, backgroundColor: colors.bg, paddingVertical: 4, paddingHorizontal: 14 },
   previewRow: { flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center', minHeight: 44, gap: 8 },
+  summaryRow: { flexDirection: 'row', alignItems: 'center', minHeight: 44, gap: 8 },
+  adjust: { minHeight: 44, justifyContent: 'center' },
   groupRow: { flexDirection: 'row', justifyContent: 'space-between', alignItems: 'flex-end', minHeight: 36, paddingBottom: 4, marginRight: 30 },
   groupTitle: { fontFamily: fonts.bodyBold, fontSize: 13, color: colors.caption },
   previewBorder: { borderBottomWidth: 1, borderBottomColor: colors.navBorder },

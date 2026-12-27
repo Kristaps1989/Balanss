@@ -510,7 +510,7 @@ function WeeklyQuestionCard({ date }: { date: string }) {
           <Icon name="chat" color={colors.accentDeep} size={18} />
           <Text style={styles.cardKicker}>{tr('Question of the week', 'Nedēļas jautājums')}</Text>
         </View>
-        <Text style={type.caption}>{tr('Once a week', '1 reizi nedēļā')}</Text>
+        <Text style={type.caption} numberOfLines={1} ellipsizeMode="clip">{tr('Once a week', '1 reizi nedēļā').replace(/ /g, '\u00a0')}</Text>
       </View>
       {picked ? (
         <View style={{ gap: 8 }}>

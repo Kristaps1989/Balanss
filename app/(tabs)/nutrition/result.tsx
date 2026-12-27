@@ -1,7 +1,7 @@
 import { useMutation, useQueryClient } from '@tanstack/react-query';
-import { router } from 'expo-router';
-import { useState } from 'react';
-import { Image, Pressable, ScrollView, StyleSheet, Text, View } from 'react-native';
+import { router, useFocusEffect } from 'expo-router';
+import { useCallback, useState } from 'react';
+import { BackHandler, Image, Pressable, ScrollView, StyleSheet, Text, View } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 
 import { api, type MealType } from '@/api';
@@ -37,7 +37,8 @@ export default function Result() {
       api.createMeal({
         date,
         type: draft.type,
-        eatenAt: date !== today ? mealTimeOn(draft.type, date, new Date()).toISOString() : (draft.takenAt ?? new Date().toISOString()),
+        // A photo is taken at the table; a written meal may be from earlier in the day.
+        eatenAt: draft.source === 'photo' ? (draft.takenAt ?? new Date().toISOString()) : mealTimeOn(draft.type, date, new Date()).toISOString(),
         source: draft.source,
         photoUrl: draft.photoUrl,
         items: items.filter((i) => i.grams > 0).map((i) => ({ name: i.name, grams: i.grams, per100g: i.per100g, portionLabel: i.portionLabel ?? null })),
@@ -45,10 +46,29 @@ export default function Result() {
     onSuccess: () => {
       confirmLogged();
       invalidateDay(qc, date);
-      draft.reset();
+      // The draft is left as it is: emptying it here showed "I couldn't spot any food" while the screen closed. Every new draft starts clean.
       router.dismissTo('/nutrition');
     },
   });
+
+  // A typed list goes back to the sheet it was written in, with the text still there.
+  const typed = draft.typed;
+  const back = useCallback(() => {
+    if (draft.source !== 'text') return router.replace('/nutrition/camera');
+    router.back();
+    if (typed) router.push({ pathname: '/food-add', params: { resume: '1', meal: typed.meal, date: typed.date } });
+  }, [draft.source, typed]);
+  // The phone's own Back does the same as the arrow.
+  useFocusEffect(
+    useCallback(() => {
+      if (!typed) return;
+      const sub = BackHandler.addEventListener('hardwareBackPress', () => {
+        back();
+        return true;
+      });
+      return () => sub.remove();
+    }, [typed, back]),
+  );
 
   const n = items.length;
   const title =
@@ -70,8 +90,7 @@ export default function Result() {
               color={colors.white}
               bg="rgba(0,0,0,0.45)"
               size={20}
-              // A typed list did not come from the camera: go back to where it was opened.
-              onPress={() => (draft.source === 'text' ? router.back() : router.replace('/nutrition/camera'))}
+              onPress={back}
             />
           </View>
         </View>
