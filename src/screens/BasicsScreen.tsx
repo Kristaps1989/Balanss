@@ -12,6 +12,7 @@ import { Screen } from '@/components/Screen';
 import { Loading } from '@/components/States';
 import { loc, tr } from '@/lib/i18n';
 import type { Loc } from '@shared/i18n';
+import { MIN_AGE } from '@shared/safety';
 import { colors, fonts, type, themed } from '@/theme';
 
 export const ACTS: { value: ActivityLevel; label: Loc; hint: Loc }[] = [
@@ -32,7 +33,7 @@ export function BasicsScreen({ mode }: { mode: 'onboarding' | 'edit' }) {
 
 function BasicsForm({ mode, initial }: { mode: 'onboarding' | 'edit'; initial: NonNullable<ReturnType<typeof useMe>['data']>['profile'] }) {
   const [name, setName] = useState(initial.firstName);
-  const [age, setAge] = useState(initial.age);
+  const [age, setAge] = useState(Math.max(MIN_AGE, initial.age));
   const [h, setH] = useState(initial.heightCm);
   const [w, setW] = useState(Math.round(initial.weightKg));
   const [sex, setSex] = useState<Sex>(initial.sex);
@@ -86,10 +87,11 @@ function BasicsForm({ mode, initial }: { mode: 'onboarding' | 'edit'; initial: N
         />
       </View>
       <View style={{ flexDirection: 'row', gap: 10 }}>
-        <StepperCard label={tr('Age', 'Vecums')} value={String(age)} unit={tr('years', 'gadi')} onDec={() => setAge((v) => clamp(v - 1, 16, 100))} onInc={() => setAge((v) => clamp(v + 1, 16, 100))} />
+        <StepperCard label={tr('Age', 'Vecums')} value={String(age)} unit={tr('years', 'gadi')} onDec={() => setAge((v) => clamp(v - 1, MIN_AGE, 100))} onInc={() => setAge((v) => clamp(v + 1, MIN_AGE, 100))} />
         <StepperCard label={tr('Height', 'Augums')} value={String(h)} unit="cm" onDec={() => setH((v) => clamp(v - 1, 120, 230))} onInc={() => setH((v) => clamp(v + 1, 120, 230))} />
         <StepperCard label={tr('Weight', 'Svars')} value={String(w)} unit="kg" onDec={() => setW((v) => clamp(v - 1, 35, 250))} onInc={() => setW((v) => clamp(v + 1, 35, 250))} />
       </View>
+      <Text style={type.secondary}>{tr('ZestWell is for people aged 18 and over.', 'ZestWell ir paredzēts cilvēkiem no 18 gadu vecuma.')}</Text>
       <View style={{ gap: 10 }}>
         <Text style={styles.label}>{tr('Sex', 'Dzimums')}</Text>
         <PillChoice<Sex>

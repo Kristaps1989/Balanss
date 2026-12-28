@@ -1,7 +1,7 @@
 import { useQuery } from '@tanstack/react-query';
 import { router } from 'expo-router';
 import { useState } from 'react';
-import { Pressable, StyleSheet, Text, View } from 'react-native';
+import { Linking, Pressable, StyleSheet, Text, View } from 'react-native';
 
 import { useMe } from '@/api/hooks';
 import { Button } from '@/components/Button';
@@ -44,7 +44,7 @@ export default function Pro() {
   };
 
   const plans: { id: PlanId; name: string; sub: string }[] = [
-    { id: 'year', name: tr('Yearly', 'Gada'), sub: tr('≈ €4.08 a month · save 32%', '≈ €4,08 mēnesī · ietaupi 32%') },
+    { id: 'year', name: tr('Yearly', 'Gada'), sub: tr('Pay once a year', 'Maksā reizi gadā') },
     { id: 'month', name: tr('Monthly', 'Mēneša'), sub: tr('Pay month by month', 'Maksā pa mēnesim') },
   ];
 
@@ -125,7 +125,17 @@ export default function Pro() {
           {billingAvailable && (
             <Button label={tr('Restore purchases', 'Atjaunot pirkumus')} variant="ghost" size="sm" onPress={() => restore(userId).then(() => me.refetch())} />
           )}
-          <Text style={[type.caption, { textAlign: 'center' }]}>{tr('You can cancel at any time in settings.', 'Atcelt var jebkurā brīdī iestatījumos.')}</Text>
+          {billingAvailable && (
+            <>
+              <Text style={[type.caption, { textAlign: 'center' }]}>
+                {tr(
+                  `Renews automatically (${price(plan)}) until you cancel. Cancel any time in the store, at least 24 hours before the next payment.`,
+                  `Abonements atjaunojas automātiski (${price(plan)}), līdz to atcel. Atcelt var veikalā jebkurā brīdī, vismaz 24 stundas pirms nākamā maksājuma.`,
+                )}
+              </Text>
+              <Button label={tr('Manage subscription', 'Pārvaldīt abonementu')} variant="ghost" size="sm" onPress={() => void Linking.openURL('https://play.google.com/store/account/subscriptions')} />
+            </>
+          )}
         </View>
       )}
     </Screen>

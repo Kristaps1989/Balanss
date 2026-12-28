@@ -30,12 +30,13 @@ ${prevails('/privatums')}
 ${table(
   ['Data', 'Where from', 'What for'],
   [
-    [`<b>Account:</b> e-mail address; Google or Apple account identifier; name, if Google or Apple passes it on; app language (English or Latvian).`, `You, when signing in`, `Signing in, account management; tips, reminders and e-mails in your language`],
+    [`<b>Account:</b> e-mail address; Google or Apple account identifier; the first name you type in, or the name Google or Apple passes on; app language (English or Latvian).`, `You, when signing in`, `Signing in, account management; tips, reminders and e-mails in your language`],
     [`<b>Profile:</b> age, sex, height, weight, activity level, goals, desired weight, eating habits (for example, vegetarian, what you avoid, a short description of your habits).`, `You`, `Calculating daily targets, suitable recommendations`],
     [`<b>Food:</b> meals, foods, portions, nutritional values, water, weight, favourites, foods in your fridge. Meal photos.`, `You`, `Daily overview, photo analysis`],
-    [`<b>Health data from Health Connect</b> (read only): steps, active calories, resting heart rate, heart rate variability (HRV), sleep and its stages, workouts (type, duration, average heart rate, heart rate zones), weight, device names.`, `Health Connect on your phone, with your permission`, `Movement and sleep overview`],
+    [`<b>Health data from Health Connect</b> (read only): steps, active, total and resting (basal) calories, heart rate, resting heart rate, heart rate variability (HRV), sleep and its stages, workouts (type, duration, average heart rate, heart rate zones), weight, device names.`, `Health Connect on your phone, with your permission`, `Movement and sleep overview`],
+    [`<b>Activities you add yourself:</b> type or your own name for it, day and approximate time, duration, distance, effort, and the energy estimated from them and your weight. You can also add a “private activity” (intimacy); this is data concerning your sex life, so we store it only if you are 18 or over and agree to it separately. We store no other details about it, never use it in tips or notifications and never send it to the AI.`, `You`, `Movement overview`],
     [`<b>Steps from the phone's step sensor</b>, if you choose to count steps with the phone (no watch): the number of steps per day, the active calories worked out from it, the name of the phone model.`, `Your phone, with your permission (physical activity)`, `Movement overview`],
-    [`<b>Personality test:</b> 20 answers, the levels of five traits and the communication tone chosen from them.`, `You, if you choose to take the test`, `Tone of tips and reminders`],
+    [`<b>Personality test:</b> 10 answers, the levels of five traits and the communication tone chosen from them.`, `You, if you choose to take the test`, `Tone of tips and reminders`],
     [`<b>Recommendations and feedback:</b> tips, weekly questions and your answers, accepted, declined and reported tips, weekly summaries, recipes.`, `The app, you`, `Personalised recommendations that do not repeat`],
     [`<b>Settings:</b> reminders, tone, AI personalisation, time zone, city for leisure ideas.`, `You`, `Running the app`],
     [`<b>Technical data:</b> notification (push) token and platform, sign-in tokens (stored hashed), time of last activity, subscription plan and its end date.`, `Phone, app, store`, `Notifications, security, Pro features`],
@@ -46,7 +47,7 @@ ${table(
 <h2>3. Legal basis</h2>
 <ul>
 <li><b>Performance of a contract</b> (GDPR Article 6(1)(b)): account, profile, food data, settings, subscription.</li>
-<li><b>Explicit consent</b> (GDPR Article 9(2)(a)): health data from Health Connect and personality test results. Health Connect permissions are given and withdrawn in your phone's settings, and you can delete the personality profile in the app. Withdrawing consent does not affect the lawfulness of earlier processing.</li>
+<li><b>Explicit consent</b> (GDPR Article 9(2)(a)): health data from Health Connect and the phone's step sensor, personality test results, sending your numbers to the AI (asked separately in the app), and private activities (asked separately; delete the entry to withdraw). Health Connect permissions are given and withdrawn in your phone's settings, and you can delete the personality profile in the app. Withdrawing consent does not affect the lawfulness of earlier processing.</li>
 <li><b>Legitimate interests</b> (GDPR Article 6(1)(f)): security, prevention of misuse, technical logs.</li>
 <li><b>Legal obligation</b>: if laws and regulations require certain information to be kept or disclosed.</li>
 </ul>
@@ -55,11 +56,11 @@ ${table(
 <p>We use Anthropic Claude models to recognise meal photos, to process text input and for personalised recommendations. Our server sends only what the specific task needs:</p>
 <ul>
 <li><b>Photo analysis</b>: a photo of the meal or the fridge, or the description you typed.</li>
-<li><b>Tips, questions, summaries, recipes</b>: the day's numbers against the targets (food, steps, sleep), sex, the chosen tone, eating habits and your ratings of earlier tips.</li>
+<li><b>Tips, questions, summaries, recipes</b>: only if you agree in the app: the day's numbers against the targets (food, steps, sleep), your bedtime and sleep window, averages and patterns of the last 28 days, the foods you log most often and favourites, foods at home, sex, the chosen tone, eating habits, your answers to weekly questions and your ratings of earlier tips. Activities you add yourself are not sent.</li>
 <li><b>Leisure ideas</b>: the city you chose and the type of search. The web search is carried out by Anthropic.</li>
 </ul>
 <p>We <b>never send</b> your name, e-mail or your personality test answers and results. Only the tone chosen from them is sent (for example, “gentle, no pressure”). Under Anthropic's commercial terms, API data is not used to train models.</p>
-<p>In the app (Me → AI and privacy) you can switch off <b>AI personalisation</b>. Tips, questions and reminders are then built from ready-made templates on our server. Photo analysis and the leisure search still use AI, because these features do not work without it; you can simply not use them.</p>
+<p>In the app (Me → AI and privacy) you can switch <b>AI personalisation</b> on or off at any time. It is off until you agree. While it is off, tips, questions and reminders are built from ready-made templates on our server. Photo analysis and the leisure search still use AI, because these features do not work without it; you can simply not use them.</p>
 <p>AI results are approximate (for example, calcium is always an estimate) and can be wrong. Check them and correct them if needed.</p>
 
 <h2>5. Where we store data</h2>
@@ -101,7 +102,7 @@ ${table(
 <p>You have the right to lodge a complaint with the Data State Inspectorate of Latvia (Datu valsts inspekcija, <a href="https://www.dvi.gov.lv">www.dvi.gov.lv</a>) or with the supervisory authority of your own country.</p>
 
 <h2>9. Children</h2>
-<p>ZestWell is intended for people aged 16 and over. Weight-loss goals are not available to people under 18.</p>
+<p>ZestWell is only for people aged 18 and over. We do not knowingly keep data of anyone younger; if you know of such an account, write to ${mail} and we will delete it.</p>
 
 <h2>10. Security</h2>
 <p>Connections are encrypted (HTTPS). We store sign-in tokens in hashed form, photos are accessible only through a short-lived signed link, and access to the servers is restricted.</p>
@@ -125,7 +126,7 @@ ${prevails('/noteikumi')}
 
 <h2>2. Account</h2>
 <ul>
-<li>The app may be used by people aged 16 and over.</li>
+<li>The app may be used only by people aged 18 and over.</li>
 <li>One account is intended for one person. Take care of access to your e-mail and your Google or Apple account.</li>
 <li>You can delete the account at any time: see <a href="/delete-account">Delete account</a>.</li>
 </ul>

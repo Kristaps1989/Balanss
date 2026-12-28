@@ -29,6 +29,8 @@ export interface Config {
   rateLimitMax: number;
   authRateLimitMax: number;
   freeAnalysesPerDay: number;
+  /** One account Google Play reviewers sign in to with a code (they cannot open our e-mail link). Null = off. */
+  reviewLogin: { email: string; code: string } | null;
 }
 
 const list = (v: string | undefined) =>
@@ -61,6 +63,11 @@ export function loadConfig(env: NodeJS.ProcessEnv = process.env, overrides: Part
   if (production && !env.DATABASE_URL) throw new Error('DATABASE_URL must be set (on Railway: DATABASE_URL=${{Postgres.DATABASE_URL}})');
   const databaseUrl = env.DATABASE_URL || 'postgres://balanss:balanss@localhost:5432/balanss';
   // Railway sets RAILWAY_PUBLIC_DOMAIN once a public domain is generated, so PUBLIC_API_URL is optional there.
+  const reviewEmail = env.REVIEW_EMAIL?.trim().toLowerCase();
+  const reviewCode = env.REVIEW_CODE?.trim();
+  if (reviewCode && reviewCode.length < 16) throw new Error('REVIEW_CODE must have at least 16 characters');
+  const reviewLogin = reviewEmail && reviewCode ? { email: reviewEmail, code: reviewCode } : null;
+
   const railwayUrl = env.RAILWAY_PUBLIC_DOMAIN ? `https://${env.RAILWAY_PUBLIC_DOMAIN}` : undefined;
 
   return {
@@ -88,6 +95,7 @@ export function loadConfig(env: NodeJS.ProcessEnv = process.env, overrides: Part
     rateLimitMax: Number(env.RATE_LIMIT_MAX ?? 300),
     authRateLimitMax: Number(env.AUTH_RATE_LIMIT_MAX ?? 20),
     freeAnalysesPerDay: 3,
+    reviewLogin,
     ...overrides,
   };
 }

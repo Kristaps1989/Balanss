@@ -1,7 +1,7 @@
 import { useMutation, useQueryClient } from '@tanstack/react-query';
 import { router, type Href } from 'expo-router';
 import type { ReactNode } from 'react';
-import { Pressable, StyleSheet, Text, View } from 'react-native';
+import { Linking, Pressable, StyleSheet, Text, View } from 'react-native';
 
 import { api, type Reminders } from '@/api';
 import { useMe, useMeMutation } from '@/api/hooks';
@@ -9,7 +9,7 @@ import { Card } from '@/components/Card';
 import { confirm } from '@/components/Confirm';
 import { Segmented, Toggle } from '@/components/Controls';
 import { BackButton } from '@/components/Header';
-import { Icon } from '@/components/Icon';
+import { Icon, type IconName } from '@/components/Icon';
 import { LangSwitch } from '@/components/LangSwitch';
 import { Screen } from '@/components/Screen';
 import { ErrorState, Loading } from '@/components/States';
@@ -18,6 +18,7 @@ import { signOutProviders } from '@/lib/auth';
 import { openDownload } from '@/lib/download';
 import { duration, formatNumber, litres, monthYear, plural } from '@/lib/format';
 import { loc, tr } from '@/lib/i18n';
+import { privacyUrl, supportUrl, termsUrl } from '@/lib/links';
 import { themePrefs, useThemeStore } from '@/lib/theme';
 import { colors, fonts, radius, type, themed } from '@/theme';
 import type { Loc } from '@shared/i18n';
@@ -260,6 +261,9 @@ export default function MeScreen() {
       </Section>
 
       <Section title={tr('Privacy and data', 'Privātums un dati')}>
+        <Row label={tr('Privacy policy', 'Privātuma politika')} icon="lock" onPress={() => void Linking.openURL(privacyUrl())} />
+        <Row label={tr('Terms of use', 'Lietošanas noteikumi')} icon="check" onPress={() => void Linking.openURL(termsUrl())} />
+        <Row label={tr('Help and contact', 'Palīdzība un saziņa')} icon="chat" onPress={() => void Linking.openURL(supportUrl())} />
         <Row
           label={
             exportData.isPending
@@ -358,7 +362,7 @@ function KV({ k, v }: { k: string; v: string }) {
   );
 }
 
-function Row({ label, icon, onPress, danger, href }: { label: string; icon: 'download' | 'trash' | 'logout'; onPress?: () => void; danger?: boolean; href?: Href }) {
+function Row({ label, icon, onPress, danger, href }: { label: string; icon: IconName; onPress?: () => void; danger?: boolean; href?: Href }) {
   return (
     <Pressable
       onPress={onPress ?? (href ? () => router.push(href) : undefined)}

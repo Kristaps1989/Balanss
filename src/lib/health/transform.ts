@@ -56,7 +56,10 @@ const DEEP = 5;
 const REM = 6;
 
 // Health Connect ExerciseType → ours
-const EXERCISE: Record<number, WorkoutType> = { 79: 'walk', 37: 'walk', 56: 'run', 8: 'bike', 9: 'bike', 83: 'yoga', 70: 'strength', 73: 'swim', 74: 'swim' };
+const EXERCISE: Record<number, WorkoutType> = {
+  79: 'walk', 37: 'hike', 56: 'run', 57: 'run', 8: 'bike', 9: 'bike', 83: 'yoga', 70: 'strength', 73: 'swim', 74: 'swim',
+  16: 'dance', 5: 'ball', 64: 'ball', 78: 'ball', 2: 'racket', 75: 'racket', 76: 'racket', 39: 'skate', 60: 'skate', 61: 'ski',
+};
 
 const ORIGIN_NAMES: [RegExp, string][] = [
   [/polar/i, 'Polar'],

@@ -1,5 +1,6 @@
-import { and, asc, desc, eq, gte, lte } from 'drizzle-orm';
+import { and, asc, desc, eq, gte, lte, ne } from 'drizzle-orm';
 
+import { sameWorkout, WORKOUT_NAMES } from '../../../shared/activity';
 import type {
   TipFocus,
   Day,
@@ -18,7 +19,7 @@ import type {
   WorkoutType,
 } from '../../../shared/api';
 import { addDays, lastNDates, mondayOf } from '../../../shared/dates';
-import type { Lang, Loc } from '../../../shared/i18n';
+import type { Lang } from '../../../shared/i18n';
 import { effectiveTone, toneModifiers } from '../../../shared/personality';
 import { computeSleepWindow, eveningMinutes, sleepScore } from '../../../shared/sleep';
 import { withDefaults } from '../../../shared/targets';
@@ -50,17 +51,6 @@ import { DEFAULT_PREFERENCES } from './users';
 
 const progress = (value: number, target: number): Progress => ({ value, target });
 
-const WORKOUT_NAMES: Record<WorkoutType, Loc> = {
-  walk: { en: 'Walk', lv: 'Pastaiga' },
-  nordic_walk: { en: 'Nordic walking', lv: 'Nūjošana' },
-  run: { en: 'Run', lv: 'Skriešana' },
-  bike: { en: 'Cycling', lv: 'Riteņbraukšana' },
-  yoga: { en: 'Yoga', lv: 'Joga' },
-  strength: { en: 'Strength training', lv: 'Spēka treniņš' },
-  swim: { en: 'Swim', lv: 'Peldēšana' },
-  other: { en: 'Activity', lv: 'Aktivitāte' },
-};
-
 /** Default name of a workout of this type, in the user's language. */
 export const workoutName = (type: WorkoutType, lang: Lang): string => WORKOUT_NAMES[type][lang];
 
@@ -82,7 +72,38 @@ export function toWorkout(w: WorkoutRow, lang: Lang): Workout {
     zones: w.zones,
     device: w.device,
     source: w.source as HealthSource,
+    ...(w.source === 'manual' ? { date: w.date, distanceM: w.distanceM, counted: w.counted } : {}),
   };
+}
+
+/**
+ * Active kcal of activities entered by hand, on one day. Entries a device counted already are left
+ * out, also when the device's own record of the same workout arrived later.
+ */
+export async function manualKcal(db: Db, userId: string, date: string): Promise<number> {
+  const manual = await db
+    .select()
+    .from(workouts)
+    .where(and(eq(workouts.userId, userId), eq(workouts.source, 'manual'), eq(workouts.date, date), eq(workouts.counted, true)));
+  if (!manual.length) return 0;
+  const recorded = await recordedWorkouts(db, userId, date);
+  const plain = (w: WorkoutRow) => ({ type: w.type as WorkoutType, startedAt: w.startedAt.toISOString(), durationMin: w.durationMin });
+  return manual.filter((m) => !recorded.some((w) => sameWorkout(plain(m), plain(w)))).reduce((sum, m) => sum + (m.kcal ?? 0), 0);
+}
+
+/** Workouts from a watch or phone around `date`, with half a day of slack for time zones. */
+export function recordedWorkouts(db: Db, userId: string, date: string): Promise<WorkoutRow[]> {
+  return db
+    .select()
+    .from(workouts)
+    .where(
+      and(
+        eq(workouts.userId, userId),
+        ne(workouts.source, 'manual'),
+        gte(workouts.startedAt, new Date(Date.parse(`${date}T00:00:00Z`) - 14 * 3600_000)),
+        lte(workouts.startedAt, new Date(Date.parse(`${date}T00:00:00Z`) + 36 * 3600_000)),
+      ),
+    );
 }
 
 export function toTip(t: TipRow): Tip {
@@ -169,10 +190,12 @@ export async function movementOverview(db: Db, user: UserRow, date: string, days
     .from(workouts)
     .where(and(eq(workouts.userId, user.id), gte(workouts.startedAt, from), lte(workouts.startedAt, new Date(`${addDays(date, 1)}T12:00:00Z`))))
     .orderBy(desc(workouts.startedAt));
+  const byHand = await manualKcal(db, user.id, date);
   return {
     today: {
       steps: progress(today?.steps ?? 0, user.targets.steps),
-      activeKcal: today?.activeKcal ?? 0,
+      activeKcal: (today?.activeKcal ?? 0) + byHand,
+      manualKcal: byHand,
       activeKcalTarget: withDefaults(user.targets, user.profile).activeKcal,
     },
     days: dates.map((d) => ({ date: d, steps: byDate.get(d)?.steps ?? 0 })),
@@ -193,7 +216,7 @@ export async function waterFor(db: Db, userId: string, date: string): Promise<nu
 
 export async function buildDay(db: Db, config: Config, user: UserRow, date: string): Promise<Day> {
   const t = withDefaults(user.targets, user.profile);
-  const [meals, waterMl, [health], nights, [tip], [wq], [weight], care, logged] = await Promise.all([
+  const [meals, waterMl, [health], nights, [tip], [wq], [weight], care, logged, byHand] = await Promise.all([
     mealsInRange(db, config, user.id, date, date),
     waterFor(db, user.id, date),
     db.select().from(healthDays).where(and(eq(healthDays.userId, user.id), eq(healthDays.date, date))),
@@ -211,6 +234,7 @@ export async function buildDay(db: Db, config: Config, user: UserRow, date: stri
       .selectDistinct({ date: mealsTable.date })
       .from(mealsTable)
       .where(and(eq(mealsTable.userId, user.id), gte(mealsTable.date, addDays(date, -6)), lte(mealsTable.date, date))),
+    manualKcal(db, user.id, date),
   ]);
   const totals = dayTotals(meals);
   const window = windowFor(nights);
@@ -230,7 +254,7 @@ export async function buildDay(db: Db, config: Config, user: UserRow, date: stri
     week: { loggedDays: logged.length, days: 7 },
     movement: {
       steps: progress(health?.steps ?? 0, t.steps),
-      activeKcal: health?.activeKcal ?? 0,
+      activeKcal: (health?.activeKcal ?? 0) + byHand,
       activeKcalTarget: t.activeKcal,
       restingHr: health?.restingHr ?? null,
       hrvMs: health?.hrvMs ?? null,

@@ -1,5 +1,7 @@
 import { z } from 'zod';
 
+import { MIN_AGE } from '../../../shared/safety';
+
 /** Request schemas mirroring shared/api.ts. */
 
 export const DateStr = z
@@ -32,13 +34,16 @@ export const ItemSchema = z.object({
 export const MealType = z.enum(['breakfast', 'lunch', 'snack', 'dinner']);
 export const MealSource = z.enum(['photo', 'text', 'barcode', 'favourite', 'manual']);
 export const HealthSource = z.enum(['apple_health', 'health_connect', 'phone', 'manual']);
-export const WorkoutType = z.enum(['walk', 'nordic_walk', 'run', 'bike', 'yoga', 'strength', 'swim', 'other']);
+/** Types a device may report. */
+export const WorkoutType = z.enum(['walk', 'nordic_walk', 'hike', 'run', 'bike', 'swim', 'strength', 'aerobics', 'yoga', 'dance', 'ball', 'racket', 'ski', 'xc_ski', 'skate', 'other']);
+/** Types that can be entered by hand. */
+export const ManualType = z.enum([...WorkoutType.options, 'garden', 'housework', 'intimate']);
 export const ToneStyle = z.enum(['plan', 'novelty', 'gentle', 'neutral']);
 
 export const ProfilePatch = z
   .object({
     firstName: z.string().trim().max(60),
-    age: z.number().int().min(13).max(120),
+    age: z.number().int().min(MIN_AGE).max(120),
     heightCm: z.number().min(100).max(250),
     weightKg: z.number().min(30).max(350),
     sex: z.enum(['f', 'm', 'x']),

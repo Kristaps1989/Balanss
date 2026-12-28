@@ -51,6 +51,8 @@ If anything goes wrong — network, refusal, invalid output or a rule violation 
 | Food preferences (diet, foods to avoid), for recipes only | Health Connect raw records, device IDs |
 | Meal photo or text — only when the user takes or types it | Location, contacts |
 
+**Consent first.** The app asks once (`src/screens/AiConsent.tsx`), after onboarding or after an update, before any of the numbers above go to Anthropic. "Not now" and "I agree" look the same. `users.ai_consent_at` stores when; `copyAiFor` uses the template engine until it is set. Activities added by hand, private ones included, are never sent. Every AI output has a "Report" link (`POST /ai-reports`).
+
 **AI switch.** With *AI personalizācija* off (Es → AI un privātums), none of the personal data above is sent. Tips, questions, reminders, the weekly summary and recipes then come from the template engine, which still uses the user's numbers but runs on our server. Photo analysis and text parsing still use Claude, because the user starts them.
 
 **Processor.** Anthropic acts as a processor: data sent through the API is not used to train models. Name Anthropic in the privacy policy and note that processing may happen outside the EU.
@@ -102,7 +104,7 @@ The rules:
   - weight is falling by more than 1 kg a week over at least 14 days;
   - BMI is below 18,5;
   - an older goal weight is below a healthy weight;
-  - the user is under 18 with a weight-loss goal.
+  - the user is under 18 with a weight-loss goal (only possible for accounts from before 0.7, when the app became 18+; the app no longer opens for them, see `AdultsOnly`).
 
   While it is on:
   - all deficit and weight-loss content disappears;

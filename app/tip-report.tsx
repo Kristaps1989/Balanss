@@ -2,10 +2,11 @@ import { useMutation, useQueryClient } from '@tanstack/react-query';
 import { router, useLocalSearchParams } from 'expo-router';
 import { Pressable, StyleSheet, Text, View } from 'react-native';
 
-import { api, type TipReportReason } from '@/api';
+import { api, type AiReportKind, type TipReportReason } from '@/api';
 import { keys } from '@/api/hooks';
 import { Icon } from '@/components/Icon';
 import { Sheet } from '@/components/Sheet';
+import { confirmLogged } from '@/components/Toast';
 import { loc, tr } from '@/lib/i18n';
 import { colors, fonts, radius, type, themed } from '@/theme';
 
@@ -32,20 +33,24 @@ const REASONS: { value: TipReportReason; label: Loc; hint: Loc | null }[] = [
 
 /** "Ziņot par ieteikumu": hides the tip, stores the reason for review and teaches the AI to avoid it. */
 export default function TipReport() {
-  const { id, date } = useLocalSearchParams<{ id: string; date: string }>();
+  const { id, date, kind } = useLocalSearchParams<{ id: string; date: string; kind?: AiReportKind }>();
   const qc = useQueryClient();
   const report = useMutation({
-    mutationFn: (reason: TipReportReason) => api.reportTip(id, reason),
+    mutationFn: (reason: TipReportReason) => (kind ? api.reportAi(kind, reason) : api.reportTip(id, reason)),
     onSuccess: () => {
+      if (kind) {
+        confirmLogged(tr('Thank you, reported', 'Paldies, paziņots'));
+        return router.back();
+      }
       qc.invalidateQueries({ queryKey: keys.tip(date) });
       qc.invalidateQueries({ queryKey: keys.day(date) });
       router.back();
     },
   });
   return (
-    <Sheet title={tr('Report this tip', 'Ziņot par ieteikumu')}>
+    <Sheet title={kind ? tr('Report AI content', 'Ziņot par AI saturu') : tr('Report this tip', 'Ziņot par ieteikumu')}>
       <Text style={type.secondary}>
-        {tr(
+        {kind ? tr('What is wrong with it? We review reports to make the AI safer.', 'Kas ar to nav kārtībā? Ziņojumus izskatām, lai AI kļūtu drošāks.') : tr(
           "Thank you — we'll hide this tip, and the next ones will take it into account. Your answers help make tips safer.",
           'Paldies — šo ieteikumu paslēpsim, un nākamie ņems to vērā. Atbildes palīdz padarīt ieteikumus drošākus.',
         )}

@@ -106,7 +106,7 @@ export default function TargetsSheet() {
               `Your target already counts on about ${formatNumber(t.activeKcal)} kcal of active energy a day — what a watch shows as active calories.`,
               `Mērķis jau rēķinās ar ap ${formatNumber(t.activeKcal)} kcal aktīvās enerģijas dienā — to, ko pulkstenis rāda kā aktīvās kalorijas.`,
             )}
-            {movement?.source && movement.activeKcal > 0
+            {movement && movement.activeKcal > 0
               ? tr(` Today so far: ${formatNumber(movement.activeKcal)} kcal.`, ` Šodien līdz šim: ${formatNumber(movement.activeKcal)} kcal.`)
               : ''}
           </Text>

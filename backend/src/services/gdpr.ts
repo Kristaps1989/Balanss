@@ -6,6 +6,7 @@ import {
   analysisUsage,
   exportTokens,
   favourites,
+  aiReports,
   healthDays,
   insights,
   magicLinks,
@@ -54,7 +55,7 @@ const redact = (token: string) => (token.length > 12 ? `${token.slice(0, 12)}…
 export async function collectExport(db: Db, userId: string, now: Date) {
   const [user] = await db.select().from(users).where(eq(users.id, userId));
   if (!user) return null;
-  const [personality, mealRows, favs, water, weightRows, health, nights, workoutRows, tipRows, weekly, tokens, usage, insightRows, photoRows, summaryRows, recipeRows, pantryRows] =
+  const [personality, mealRows, favs, water, weightRows, health, nights, workoutRows, tipRows, weekly, tokens, usage, insightRows, photoRows, summaryRows, recipeRows, pantryRows, reportRows] =
     await Promise.all([
       db.select().from(personalities).where(eq(personalities.userId, userId)),
       db.select().from(meals).where(eq(meals.userId, userId)).orderBy(asc(meals.eatenAt)),
@@ -73,6 +74,7 @@ export async function collectExport(db: Db, userId: string, now: Date) {
       db.select().from(weeklySummaries).where(eq(weeklySummaries.userId, userId)).orderBy(asc(weeklySummaries.date)),
       db.select().from(recipes).where(eq(recipes.userId, userId)).orderBy(asc(recipes.date), asc(recipes.position)),
       db.select().from(pantry).where(eq(pantry.userId, userId)),
+      db.select().from(aiReports).where(eq(aiReports.userId, userId)).orderBy(asc(aiReports.createdAt)),
     ]);
   const items = mealRows.length ? await db.select().from(mealItems).where(inArray(mealItems.mealId, mealRows.map((m) => m.id))) : [];
   const p = personality[0];
@@ -96,7 +98,9 @@ export async function collectExport(db: Db, userId: string, now: Date) {
     preferences: user.preferences,
     leisureCity: user.leisureCity,
     pantry: pantryRows[0] ? { items: pantryRows[0].items, updatedAt: pantryRows[0].updatedAt.toISOString() } : null,
-    aiPersonalization: user.aiPersonalization,
+    aiPersonalization: user.aiPersonalization && !!user.aiConsentAt,
+    aiConsentAt: user.aiConsentAt?.toISOString() ?? null,
+    aiReports: reportRows.map((r) => ({ kind: r.kind, reason: r.reason, createdAt: r.createdAt.toISOString() })),
     tonePreference: user.tonePreference,
     reminders: user.reminders,
     devices: user.devices,

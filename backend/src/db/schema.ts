@@ -59,6 +59,8 @@ export const users = pgTable('users', {
   preferences: jsonb('preferences').$type<FoodPreferences>().notNull().default({ diet: 'any', avoid: [] }),
   /** When false no personal data goes to the AI for tips, questions, pushes, insights or recipes. */
   aiPersonalization: boolean('ai_personalization').notNull().default(true),
+  /** When the user agreed that their numbers go to the AI provider. Null: not asked yet, or declined; nothing is sent then. */
+  aiConsentAt: ts('ai_consent_at'),
   plan: text('plan').notNull().default('free'),
   planExpiresAt: ts('plan_expires_at'),
   onboardingDone: boolean('onboarding_done').notNull().default(false),
@@ -265,11 +267,28 @@ export const workouts = pgTable(
     zones: jsonb('zones').$type<HrZones>(),
     device: text('device'),
     source: text('source').notNull(),
+    /** The rest is for entries by hand: the day they belong to, distance, effort. */
+    date: day('date'),
+    distanceM: integer('distance_m'),
+    effort: text('effort'),
+    /** Its kcal adds to the day's active energy (false: a device counted it already). */
+    counted: boolean('counted').notNull().default(true),
+    /** Explicit consent to store it, for `intimate` (GDPR art. 9(2)(a)). */
+    consentAt: ts('consent_at'),
   },
   (t) => [unique('workouts_user_external_uq').on(t.userId, t.externalId), index('workouts_user_started_idx').on(t.userId, t.startedAt)],
 );
 
 // ---------------------------------------------------------------- AI copy
+
+/** "Report" under AI-written content other than the daily tip (which has its own report on the tip). */
+export const aiReports = pgTable('ai_reports', {
+  id: uuid('id').primaryKey().defaultRandom(),
+  userId: userRef(),
+  kind: text('kind').notNull(),
+  reason: text('reason').notNull(),
+  createdAt: ts('created_at').notNull().defaultNow(),
+});
 
 export const tips = pgTable(
   'tips',

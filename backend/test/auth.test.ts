@@ -253,3 +253,24 @@ describe('config on Railway', () => {
     expect(loadConfig({ ...base, DATABASE_URL: 'postgres://x', RAILWAY_PUBLIC_DOMAIN: 'a.b', PUBLIC_API_URL: 'https://api.x/' }).publicApiUrl).toBe('https://api.x');
   });
 });
+
+describe('store review sign-in', () => {
+  const reviewLogin = { email: 'review@piemers.lv', code: 'a-long-review-code-123' };
+  const post = (ctx: Awaited<ReturnType<typeof makeApp>>, url: string, payload: object) => ctx.app.inject({ method: 'POST', url, payload });
+
+  it('only the configured address and code sign in, and no mail is sent', async () => {
+    const ctx = await makeApp({ config: { reviewLogin } });
+    expect((await post(ctx, '/v1/auth/magic-link', { email: reviewLogin.email })).json()).toEqual({ ok: true, codeLogin: true });
+    expect((await post(ctx, '/v1/auth/code', reviewLogin)).statusCode).toBe(200);
+    expect((await post(ctx, '/v1/auth/code', { ...reviewLogin, code: 'wrong' })).statusCode).toBe(401);
+    expect((await post(ctx, '/v1/auth/code', { ...reviewLogin, email: 'someone@piemers.lv' })).statusCode).toBe(401);
+    expect((await post(ctx, '/v1/auth/magic-link', { email: 'someone@piemers.lv' })).json().codeLogin).toBeUndefined();
+    await ctx.app.close();
+  });
+
+  it('is off when not configured', async () => {
+    const ctx = await makeApp({ config: { reviewLogin: null } });
+    expect((await post(ctx, '/v1/auth/code', reviewLogin)).statusCode).toBe(401);
+    await ctx.app.close();
+  });
+});

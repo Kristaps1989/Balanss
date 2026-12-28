@@ -1,8 +1,10 @@
+import { useMutation, useQueryClient } from '@tanstack/react-query';
 import { router } from 'expo-router';
-import { StyleSheet, Text, View } from 'react-native';
+import { useState } from 'react';
+import { Pressable, StyleSheet, Text, View } from 'react-native';
 
-import type { Workout, WorkoutType } from '@/api';
-import { useMe, useMovement } from '@/api/hooks';
+import { api, type Workout, type WorkoutType } from '@/api';
+import { invalidateActivity, useMe, useMovement } from '@/api/hooks';
 import { Avatar } from '@/components/Avatar';
 import { Button } from '@/components/Button';
 import { Card } from '@/components/Card';
@@ -80,7 +82,7 @@ export default function Movement() {
         {m.source && <SourceNote source={m.source} />}
       </Card>
 
-      <ActiveEnergy value={m.today.activeKcal} target={me.data?.care.active ? 0 : m.today.activeKcalTarget} />
+      <ActiveEnergy value={m.today.activeKcal} manual={m.today.manualKcal ?? 0} target={me.data?.care.active ? 0 : m.today.activeKcalTarget} />
 
       <View style={{ flexDirection: 'row', gap: 12 }}>
         <Card style={styles.half}>
@@ -109,8 +111,8 @@ export default function Movement() {
           <Button label={tr('Add', 'Pievienot')} accessibilityLabel={tr('Add a workout', 'Pievienot treniņu')} icon="plus" size="sm" variant="soft" onPress={() => router.push('/activity')} />
         </View>
         {m.workouts.length === 0 && <Text style={[type.secondary, { paddingBottom: 12 }]}>{tr('No workouts this week yet.', 'Vēl nav treniņu šonedēļ.')}</Text>}
-        {m.workouts.slice(0, 6).map((w) => (
-          <WorkoutRow key={w.id} w={w} today={date} />
+        {m.workouts.slice(0, 10).map((w) => (
+          <WorkoutRow key={w.id} w={w} today={date} showKcal={!me.data?.care.active} />
         ))}
       </Card>
 
@@ -147,7 +149,7 @@ export default function Movement() {
  * Active energy today against the day's target (shared/targets.ts: activeKcalTarget).
  * Progress first, never a debt to work off; in care mode (target 0) only the value is shown.
  */
-function ActiveEnergy({ value, target }: { value: number; target: number }) {
+function ActiveEnergy({ value, manual, target }: { value: number; manual: number; target: number }) {
   const left = Math.max(0, target - value);
   return (
     <Card style={styles.card} testID="active-energy">
@@ -158,6 +160,9 @@ function ActiveEnergy({ value, target }: { value: number; target: number }) {
           <Text style={styles.unitSm}>{target > 0 ? ` / ${formatNumber(target)} kcal` : ' kcal'}</Text>
         </Text>
       </View>
+      {target > 0 && manual > 0 && (
+        <Text style={type.caption}>{tr(`About ${formatNumber(manual)} kcal of it from activities you added.`, `No tām ap ${formatNumber(manual)} kcal no tevis pievienotajām aktivitātēm.`)}</Text>
+      )}
       {target > 0 && (
         <>
           <ProgressBar progress={value / target} color={colors.steps} trackColor={colors.stepsTrack} />
@@ -177,16 +182,27 @@ function ActiveEnergy({ value, target }: { value: number; target: number }) {
   );
 }
 
-function WorkoutRow({ w, today }: { w: Workout; today: string }) {
-  const meta = [workoutWhen(w.startedAt, today), `${w.durationMin} min`, w.device ?? (w.source === 'manual' ? tr('entered', 'ievadīts') : null)].filter(Boolean).join(' · ');
+function WorkoutRow({ w, today, showKcal }: { w: Workout; today: string; showKcal: boolean }) {
+  const qc = useQueryClient();
+  const [asking, setAsking] = useState(false);
+  const manual = w.source === 'manual';
+  const remove = useMutation({ mutationFn: () => api.deleteActivity(w.id), onSuccess: () => invalidateActivity(qc, w.date ?? today) });
+  const far = w.distanceM ? (w.type === 'swim' ? `${formatNumber(w.distanceM)} m` : `${formatNumber(w.distanceM / 1000, 1)} km`) : null;
+  const meta = [
+    workoutWhen(w.startedAt, today),
+    `${w.durationMin} min`,
+    far,
+    showKcal && manual && w.kcal ? tr(`about ${formatNumber(w.kcal)} kcal`, `ap ${formatNumber(w.kcal)} kcal`) : null,
+    w.device,
+  ].filter(Boolean).join(' · ');
   return (
-    <View style={styles.row}>
+    <View style={styles.row} testID={manual ? 'workout-manual' : 'workout-device'}>
       <View style={styles.wIcon}>
         <Icon name={WORKOUT_ICON[w.type] ?? 'movement'} color={colors.moveDeep} size={22} />
       </View>
       <View style={{ flex: 1 }}>
         <Text style={styles.wName}>{w.name}</Text>
-        <Text style={styles.small}>{meta}</Text>
+        <Text style={styles.small}>{remove.isError ? tr("Couldn't delete. Please try again.", 'Neizdevās izdzēst. Mēģini vēlreiz.') : meta}</Text>
       </View>
       {w.avgHr !== null && (
         <View style={{ alignItems: 'flex-end' }}>
@@ -194,6 +210,17 @@ function WorkoutRow({ w, today }: { w: Workout; today: string }) {
           <Text style={type.caption}>{tr('avg HR', 'vid. pulss')}</Text>
         </View>
       )}
+      {/* Two taps, so nothing is lost by accident; what a device recorded is deleted there. */}
+      {manual &&
+        (asking ? (
+          <Pressable onPress={() => remove.mutate()} onBlur={() => setAsking(false)} disabled={remove.isPending} accessibilityRole="button" accessibilityLabel={tr(`Delete: ${w.name}`, `Dzēst: ${w.name}`)} style={styles.rowBtn}>
+            <Text style={type.link}>{tr('Delete', 'Dzēst')}</Text>
+          </Pressable>
+        ) : (
+          <Pressable onPress={() => setAsking(true)} accessibilityRole="button" accessibilityLabel={tr(`Remove: ${w.name}`, `Noņemt: ${w.name}`)} style={styles.rowBtn}>
+            <Icon name="close" color={colors.caption} size={16} />
+          </Pressable>
+        ))}
     </View>
   );
 }
@@ -211,6 +238,7 @@ const styles = themed(() => StyleSheet.create({
   listHead: { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', paddingTop: 6, paddingBottom: 6 },
   row: { flexDirection: 'row', alignItems: 'center', gap: 12, minHeight: 68, borderTopWidth: 1, borderTopColor: colors.divider },
   wIcon: { width: 44, height: 44, borderRadius: 14, backgroundColor: colors.moveSoft, alignItems: 'center', justifyContent: 'center' },
+  rowBtn: { minWidth: 44, minHeight: 44, alignItems: 'center', justifyContent: 'center' },
   wName: { fontFamily: fonts.bodyBold, fontSize: 15, color: colors.ink },
   zone: { flexDirection: 'row', alignItems: 'center', gap: 10 },
   zoneName: { width: 100, fontFamily: fonts.bodySemi, fontSize: 13, color: colors.ink },

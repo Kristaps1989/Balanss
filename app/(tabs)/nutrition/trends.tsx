@@ -10,6 +10,7 @@ import { ErrorState, Loading } from '@/components/States';
 import { formatNumber } from '@/lib/format';
 import { tr } from '@/lib/i18n';
 import { useToday } from '@/lib/today';
+import { AiReport } from '@/components/AiLabel';
 import { colors, fonts, radius, themed } from '@/theme';
 
 /** Pēdējās 7 dienas (prototype: Food-Trends.dc.html). */
@@ -71,7 +72,10 @@ export default function Trends() {
       {s.insight && (
         <View style={styles.insight}>
           <Icon name="trend" color={colors.accentDeep} />
-          <Text style={styles.insightText}>{s.insight}</Text>
+          <View style={{ flex: 1, gap: 6 }}>
+            <Text style={styles.insightText}>{s.insight}</Text>
+            <AiReport kind="trends" />
+          </View>
         </View>
       )}
       <Text style={styles.note}>{tr("Today's bar is still growing — the day isn't over yet.", 'Šodienas stabiņš vēl aug — diena nav beigusies.')}</Text>

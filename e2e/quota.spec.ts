@@ -12,6 +12,7 @@ test('free plan allows 3 photo analyses a day, Pro removes the limit', async ({ 
   const auth = { Authorization: `Bearer ${token}` };
   await request.put(`${API}/v1/me/profile`, { headers: auth, data: { firstName: 'Kārlis' } });
   await request.post(`${API}/v1/me/onboarding/complete`, { headers: auth });
+  await request.put(`${API}/v1/me/ai`, { headers: auth, data: { enabled: false } });
 
   await signIn(page, email);
   await expect(page.getByTestId('home')).toBeVisible();

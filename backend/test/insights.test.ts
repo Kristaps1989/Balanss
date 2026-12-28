@@ -10,6 +10,7 @@ import type { ToneInput } from '../src/ai/tone-types';
 import { tips } from '../src/db/schema';
 import { zonedTime } from '../src/lib/time';
 import { CARE_EMAIL, ILZE_EMAIL, seedIlze, seedMarta } from '../src/seed-data';
+import { copyAiFor } from '../src/ai';
 import { authed, JPEG_BASE64, db, loginByEmail, makeApp, resetDb, type TestContext } from './helpers';
 
 /** Sunday 27 September 2026, 18:30 in Riga (the next meal is dinner). */
@@ -61,6 +62,25 @@ describe('Me and Day contract', () => {
 
     expect((await ilze({ method: 'PUT', url: '/v1/me/ai', payload: { enabled: false } })).json().aiPersonalization).toBe(false);
     expect((await ilze({ method: 'PUT', url: '/v1/me/ai', payload: {} })).statusCode).toBe(400);
+  });
+
+  it('nothing goes to the AI before the user agrees, and a new account is asked once', async () => {
+    const fresh = await login(ctx, 'ai-consent@piemers.lv');
+    const me = async () => (await fresh({ method: 'GET', url: '/v1/me' })).json() as Me;
+    expect(await me()).toMatchObject({ aiPersonalization: false, aiConsentNeeded: true });
+    expect((await fresh({ method: 'GET', url: `/v1/tips/today?date=${TODAY}` })).json().aiGenerated).toBe(false);
+    await fresh({ method: 'PUT', url: '/v1/me/ai', payload: { enabled: false } });
+    expect(await me()).toMatchObject({ aiPersonalization: false, aiConsentNeeded: false });
+    await fresh({ method: 'PUT', url: '/v1/me/ai', payload: { enabled: true } });
+    expect(await me()).toMatchObject({ aiPersonalization: true, aiConsentNeeded: false });
+    expect(copyAiFor(ctx.deps.ai, { aiPersonalization: true, aiConsentAt: null })).not.toBe(ctx.deps.ai);
+    expect(copyAiFor(ctx.deps.ai, { aiPersonalization: true, aiConsentAt: NOW })).toBe(ctx.deps.ai);
+  });
+
+  it('any AI content can be reported', async () => {
+    const ilze = await login(ctx, ILZE_EMAIL);
+    expect((await ilze({ method: 'POST', url: '/v1/ai-reports', payload: { kind: 'recipe', reason: 'inappropriate' } })).json()).toEqual({ ok: true });
+    expect((await ilze({ method: 'POST', url: '/v1/ai-reports', payload: { kind: 'nope', reason: 'other' } })).statusCode).toBe(400);
   });
 
   it('care mode switches on for the low-intake sample user on /me and /days', async () => {
@@ -115,7 +135,7 @@ describe('safety floors', () => {
     const thin = await call({ method: 'PUT', url: '/v1/me/profile', payload: { weightKg: 50, goals: ['weight'], weightDirection: 'down', goalWeightKg: 48 } });
     expect(thin.json().error.code).toBe('weight_loss_not_allowed');
     const minor = await call({ method: 'PUT', url: '/v1/me/profile', payload: { age: 16, goals: ['weight'], weightDirection: 'down', goalWeightKg: 66 } });
-    expect(minor.json().error.code).toBe('weight_loss_not_allowed');
+    expect(minor.json().error.code).toBe('validation_error');
     // Gaining or other goals stay available.
     expect((await call({ method: 'PUT', url: '/v1/me/profile', payload: { weightKg: 50, goals: ['weight'], weightDirection: 'up', goalWeightKg: 54 } })).statusCode).toBe(200);
     // Editing unrelated fields never trips the goal checks.
@@ -318,6 +338,11 @@ describe('with Claude', () => {
   });
 
   it('sends history, findings, preferences and care — never the name, e-mail or personality scores', async () => {
+    for (const payload of [
+      { type: 'intimate', startedAt: '2026-09-27T05:00:00Z', durationMin: 30, consent: true },
+      { type: 'other', name: 'Joga pie jūras', startedAt: '2026-09-27T06:00:00Z', durationMin: 30 },
+    ])
+      expect((await call({ method: 'POST', url: '/v1/activities', payload })).statusCode).toBeLessThan(300);
     create.mockResolvedValueOnce(reply({ angle: 'water', body: 'Ūdens: 1,2 no 2,3 l. Plāns: glāze tagad un pēc katras maltītes.', highlight: '1,2 no 2,3 l' }));
     const tip = (await call({ method: 'GET', url: `/v1/tips/today?date=${TODAY}` })).json() as Tip;
     expect(tip).toMatchObject({ aiGenerated: true, highlight: '1,2 no 2,3 l' });
@@ -327,6 +352,8 @@ describe('with Claude', () => {
     const params = create.mock.calls[0]![0];
     const raw = JSON.stringify(params);
     expect(raw).not.toContain('Ilze');
+    // Activities added by hand (a private one too) stay on our server.
+    expect(raw).not.toMatch(/intimate|private activity|privāta aktivitāte|joga pie jūras/i);
     expect(raw).not.toContain(ILZE_EMAIL);
     expect(raw).not.toMatch(/openness|conscientiousness|emotionalStability|"scores"/);
     const data = dataOf(0);

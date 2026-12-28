@@ -38,6 +38,7 @@ test('export my data and delete the account', async ({ page, request }) => {
   await page.getByTestId('devices-later').click();
   await page.getByTestId('goals-next').click();
   await page.getByTestId('skip-test').click();
+  await page.getByTestId('ai-consent-no').click();
   await page.getByRole('button', { name: 'Mans profils' }).click();
 
   // The export downloads a JSON file straight from the single-use link.
@@ -68,5 +69,24 @@ test('logout returns to the welcome screen', async ({ page }) => {
   await page.getByRole('button', { name: 'Iziet no konta' }).click();
   await expect(page.getByTestId('welcome')).toBeVisible();
   await page.reload();
+  await expect(page.getByTestId('welcome')).toBeVisible();
+});
+
+test('an account under 18 sees only export, delete and sign out', async ({ page }) => {
+  // Such an account can no longer be made, so the server's answer is changed on the way.
+  const age = 16;
+  await page.route('**/v1/me', async (route) => {
+    if (route.request().method() !== 'GET') return route.continue();
+    const res = await route.fetch();
+    const me = await res.json();
+    await route.fulfill({ response: res, json: { ...me, profile: { ...me.profile, age } } });
+  });
+  await signIn(page, 'ilze@piemers.lv');
+  await expect(page.getByTestId('adults-only')).toBeVisible();
+  await expect(page.getByTestId('adults-export')).toBeVisible();
+  await expect(page.getByTestId('adults-delete')).toBeVisible();
+  await expect(page.getByRole('button', { name: 'Mans profils' })).toHaveCount(0);
+  await page.getByTestId('adults-logout').click();
+  await expect(page.getByTestId('adults-only')).toHaveCount(0);
   await expect(page.getByTestId('welcome')).toBeVisible();
 });

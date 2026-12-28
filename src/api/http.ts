@@ -132,8 +132,9 @@ export class HttpApi implements Api {
     return t;
   }
 
-  requestMagicLink = (email: string) => this.request<{ devToken?: string }>('POST', '/auth/magic-link', { email }, false);
+  requestMagicLink = (email: string) => this.request<{ devToken?: string; codeLogin?: boolean }>('POST', '/auth/magic-link', { email }, false);
   verifyMagicLink = (token: string) => this.signIn('/auth/magic-link/verify', { token });
+  signInWithCode = (email: string, code: string) => this.signIn('/auth/code', { email, code });
   signInWithGoogle = (idToken: string) => this.signIn('/auth/google', { idToken });
   signInWithApple = (identityToken: string, firstName?: string) => this.signIn('/auth/apple', { identityToken, firstName });
   logout = async () => {
@@ -183,6 +184,9 @@ export class HttpApi implements Api {
   movement: Api['movement'] = (date, days = 7) => this.get(`/health/movement?days=${days}&date=${date}`);
   sleep: Api['sleep'] = (date) => this.get(`/health/sleep?date=${date}`);
   createActivity: Api['createActivity'] = (req) => this.post('/activities', req);
+  deleteActivity: Api['deleteActivity'] = async (id) => {
+    await this.del(`/activities/${id}`);
+  };
 
   tipToday: Api['tipToday'] = (date) => this.get(`/tips/today?date=${date}`);
   tipNext: Api['tipNext'] = (date) => this.post(`/tips/next?date=${date}`);
@@ -195,6 +199,9 @@ export class HttpApi implements Api {
   suggestLeisure: Api['suggestLeisure'] = (req) => this.post('/leisure/suggest', req);
   reportTip: Api['reportTip'] = async (id, reason) => {
     await this.post(`/tips/${id}/report`, { reason });
+  };
+  reportAi: Api['reportAi'] = async (kind, reason) => {
+    await this.post('/ai-reports', { kind, reason });
   };
   weeklySummary: Api['weeklySummary'] = (date) => this.get(`/insights/weekly?date=${date}`);
   recipes: Api['recipes'] = (date) => this.get(`/recipes?date=${date}`);

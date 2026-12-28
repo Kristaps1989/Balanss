@@ -99,7 +99,7 @@ export const meRoutes: FastifyPluginAsync = async (app) => {
   // AI personalisation on/off: off means no personal data goes to the AI for copy (templates instead).
   app.put('/me/ai', async (req) => {
     const { enabled } = parse(z.object({ enabled: z.boolean() }).strict(), req.body);
-    await db.update(users).set({ aiPersonalization: enabled, ...touch() }).where(eq(users.id, req.userId));
+    await db.update(users).set({ aiPersonalization: enabled, aiConsentAt: enabled ? app.deps.now() : null, ...touch() }).where(eq(users.id, req.userId));
     return me(req.userId);
   });
 

@@ -1,14 +1,16 @@
-import { desc, eq, sql } from 'drizzle-orm';
+import { and, desc, eq, sql } from 'drizzle-orm';
 import type { FastifyPluginAsync } from 'fastify';
 import { z } from 'zod';
 
+import { ACTIVITY_NAME_MAX, activityKcal, countedByDevice, hasDistance, INTIMATE_MIN_AGE } from '../../../shared/activity';
 import type { HealthSyncResponse } from '../../../shared/api';
 import { healthDays, sleepNights, users, weights, workouts } from '../db/schema';
-import { parse } from '../errors';
-import { movementOverview, sleepOverview, toWorkout, workoutName } from '../services/day';
+import { badRequest, notFound, parse } from '../errors';
+import { localNow } from '../lib/time';
+import { movementOverview, recordedWorkouts, sleepOverview, toWorkout, workoutName } from '../services/day';
 import { userToday } from '../services/quota';
 import { getUser } from '../services/users';
-import { DateQuery, DateStr, DaysQuery, HmStr, IsoStr, WorkoutType } from './schemas';
+import { DateQuery, DateStr, DaysQuery, HmStr, IsoStr, ManualType, WorkoutType } from './schemas';
 
 const min = z.number().int().min(0).max(1440);
 
@@ -170,25 +172,65 @@ export const healthRoutes: FastifyPluginAsync = async (app) => {
   app.post('/activities', async (req) => {
     const body = parse(
       z.object({
-        type: WorkoutType,
+        type: ManualType,
         startedAt: IsoStr,
         durationMin: z.number().int().min(1).max(1440),
+        date: DateStr.optional(),
+        effort: z.enum(['light', 'moderate', 'hard']).default('moderate'),
+        distanceM: z.number().min(1).max(1_000_000).nullish(),
+        name: z.string().trim().max(ACTIVITY_NAME_MAX).optional(),
+        counted: z.boolean().optional(),
+        consent: z.boolean().optional(),
         kcal: z.number().min(0).max(20_000).nullish(),
       }),
       req.body,
     );
+    const user = await getUser(db, req.userId);
+    if (body.type === 'intimate') {
+      if (user.profile.age < INTIMATE_MIN_AGE) throw badRequest('not_available', 'Not available for this account');
+      if (!body.consent) throw badRequest('consent_required', 'Consent is required for this activity');
+    }
+    const startedAt = new Date(body.startedAt);
+    const date = body.date ?? localNow(user.timezone, startedAt).date;
+    const distanceM = hasDistance(body.type) && body.distanceM ? Math.round(body.distanceM) : null;
+    const input = { type: body.type, effort: body.effort, durationMin: body.durationMin, distanceM };
+    let counted = body.counted;
+    if (counted === undefined) {
+      const [[health], recorded] = await Promise.all([
+        db.select().from(healthDays).where(and(eq(healthDays.userId, user.id), eq(healthDays.date, date))),
+        recordedWorkouts(db, user.id, date),
+      ]);
+      const sameDay = recorded.filter((w) => localNow(user.timezone, w.startedAt).date === date).map((w) => toWorkout(w, user.lang));
+      counted = !countedByDevice({ ...input, startedAt: startedAt.toISOString() }, sameDay, health?.steps ?? 0);
+    }
     const [row] = await db
       .insert(workouts)
       .values({
         userId: req.userId,
         type: body.type,
-        name: workoutName(body.type, 'lv'),
-        startedAt: new Date(body.startedAt),
+        name: (body.type === 'other' && body.name) || workoutName(body.type, 'lv'),
+        startedAt,
         durationMin: body.durationMin,
-        kcal: body.kcal == null ? null : Math.round(body.kcal),
+        kcal: body.kcal == null ? activityKcal(input, user.profile.weightKg) : Math.round(body.kcal),
         source: 'manual',
+        date,
+        distanceM,
+        effort: distanceM ? null : body.effort,
+        counted,
+        consentAt: body.type === 'intimate' ? app.deps.now() : null,
       })
       .returning();
-    return toWorkout(row!, (await getUser(db, req.userId)).lang);
+    return toWorkout(row!, user.lang);
+  });
+
+  // Only what was entered by hand: a device's workouts would come back with the next sync.
+  app.delete('/activities/:id', async (req) => {
+    const { id } = parse(z.object({ id: z.uuid() }), req.params);
+    const deleted = await db
+      .delete(workouts)
+      .where(and(eq(workouts.id, id), eq(workouts.userId, req.userId), eq(workouts.source, 'manual')))
+      .returning({ id: workouts.id });
+    if (!deleted.length) throw notFound('Activity');
+    return { ok: true as const };
   });
 };

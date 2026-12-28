@@ -92,17 +92,11 @@ export function DevicesScreen({ mode }: { mode: 'onboarding' | 'edit' }) {
   };
 
   // Coming back from Google Play or from the permission screen: look again.
-  const sentToInstall = useRef(false);
   const lookAgain = async () => {
-    const a = (await avail.refetch()).data;
+    await avail.refetch();
     const ok = (await access.refetch()).data;
     if (ok) void check.refetch();
     void phoneToday.refetch();
-    // Health Connect was just installed: go straight on to the permission dialog.
-    if (sentToInstall.current && a === 'available' && !ok) {
-      sentToInstall.current = false;
-      void allow();
-    }
   };
   const lookAgainRef = useRef(lookAgain);
   useEffect(() => {
@@ -183,7 +177,6 @@ export function DevicesScreen({ mode }: { mode: 'onboarding' | 'edit' }) {
         <Button
           label={tr('Install from Google Play', 'Instalēt no Google Play')}
           onPress={() => {
-            sentToInstall.current = true;
             health.openInstall();
           }}
           testID="connect-health"
@@ -201,7 +194,10 @@ export function DevicesScreen({ mode }: { mode: 'onboarding' | 'edit' }) {
                 'The permissions are not on yet. On the next screen switch on “Allow all”, then come back here.',
                 'Atļaujas vēl nav ieslēgtas. Nākamajā logā ieslēdz „Atļaut visu” un atgriezies šeit.',
               )
-            : tr('On the next screen tap “Allow all” and then “Allow”.', 'Nākamajā logā pieskaries „Atļaut visu” un tad „Atļaut”.')
+            : tr(
+                'ZestWell reads your steps, active, total and resting energy, heart rate, heart rate variability, sleep, workouts and weight, to show your day and work out your targets. They are stored on our server in the EU and never sold.\n\nIf that is fine with you, tap “Allow”, and on the next screen “Allow all”.',
+                'ZestWell nolasa tavus soļus, aktīvo, kopējo un miera enerģiju, pulsu, sirds ritma mainību, miegu, treniņus un svaru, lai parādītu tavu dienu un aprēķinātu mērķus. Dati glabājas mūsu serverī ES un netiek pārdoti.\n\nJa piekrīti, pieskaries „Atļaut” un nākamajā logā — „Atļaut visu”.',
+              )
         }>
         <Button
           label={state === 'asked' ? tr('Open permissions', 'Atvērt atļaujas') : tr('Allow', 'Atļaut')}
@@ -325,8 +321,8 @@ export function DevicesScreen({ mode }: { mode: 'onboarding' | 'edit' }) {
                       'Soļus šobrīd neizdevās nosūtīt. Pārbaudi interneta savienojumu un mēģini vēlreiz.',
                     )
                   : tr(
-                      'One tap, then “Allow”. Counting starts from now. Sleep and heart rate need a watch.',
-                      'Viens pieskāriens, tad „Atļaut”. Skaitīšana sākas no šī brīža. Miegam un pulsam vajadzīgs pulkstenis.',
+                      'ZestWell reads this phone’s step sensor. The steps per day and the energy worked out from them are stored on our server in the EU. If that is fine with you, tap the button, then “Allow”. Counting starts from now.',
+                      'ZestWell nolasa šī tālruņa soļu sensoru. Soļi pa dienām un no tiem aprēķinātā enerģija glabājas mūsu serverī ES. Ja piekrīti, pieskaries pogai un tad „Atļaut”. Skaitīšana sākas no šī brīža.',
                     )}
           </Text>
         </View>

@@ -1,5 +1,6 @@
 import { describe, expect, it } from 'vitest';
 
+import { activityKcal, countedByDevice, metFor } from '../activity';
 import type { Profile } from '../api';
 import { addDays, ageOn, lastNDates, minToHm, mondayOf } from '../dates';
 import { groupByMeal, itemsTotals, mealTimeFor, mealTimeOn, mealTypeForTime, scale } from '../nutrition';
@@ -280,5 +281,36 @@ describe('safety', async () => {
     expect(mentionsKcalBelow('Mērķis šodien: 900 kcal dienā', 1200)).toBe(true);
     expect(mentionsKcalBelow('Vēl 700 kcal līdz mērķim', 1200)).toBe(false);
     expect(mentionsKcalBelow('Enerģija: 1 750 kcal dienā', 1200)).toBe(false);
+  });
+});
+
+describe('activities entered by hand', () => {
+  it('works the energy out from pace when there is a distance', () => {
+    // 1 800 m in 40 min is 45 m a minute, about the published 8.0 MET.
+    const swim = { type: 'swim' as const, effort: 'moderate' as const, durationMin: 40, distanceM: 1800 };
+    expect(metFor(swim.type, swim.effort, 40, 1800)).toBeGreaterThan(7.7);
+    expect(metFor(swim.type, swim.effort, 40, 1800)).toBeLessThan(8.1);
+    expect(activityKcal(swim, 71)).toBeGreaterThan(315);
+    expect(activityKcal(swim, 71)).toBeLessThan(335);
+    // Effort does not matter once the pace is known; more weight and more metres do.
+    expect(activityKcal({ ...swim, effort: 'hard' }, 71)).toBe(activityKcal(swim, 71));
+    expect(activityKcal(swim, 90)).toBeGreaterThan(activityKcal(swim, 71));
+    expect(activityKcal({ ...swim, distanceM: 2200 }, 71)).toBeGreaterThan(activityKcal(swim, 71));
+  });
+  it('uses effort without a distance, and stays in range for impossible paces', () => {
+    expect(activityKcal({ type: 'dance', effort: 'moderate', durationMin: 60 }, 70)).toBe(350);
+    expect(activityKcal({ type: 'yoga', effort: 'light', durationMin: 60 }, 70)).toBeLessThan(activityKcal({ type: 'yoga', effort: 'hard', durationMin: 60 }, 70));
+    expect(metFor('run', 'light', 10, 100_000)).toBe(14.8);
+    expect(metFor('walk', 'light', 600, 10)).toBe(2.3);
+  });
+  it('knows what the watch or phone has counted', () => {
+    const at = '2026-12-27T15:00:00.000Z';
+    const swim = { type: 'swim' as const, effort: 'moderate' as const, durationMin: 40, startedAt: at };
+    expect(countedByDevice(swim, [], 9000)).toBe(false);
+    expect(countedByDevice(swim, [{ type: 'swim', startedAt: '2026-12-27T08:00:00.000Z', durationMin: 30 }], 0)).toBe(true);
+    expect(countedByDevice(swim, [{ type: 'other', startedAt: '2026-12-27T15:20:00.000Z', durationMin: 30 }], 0)).toBe(true);
+    expect(countedByDevice({ ...swim, type: 'walk' }, [], 6000)).toBe(true);
+    // Phone left at home: the run is not in the steps.
+    expect(countedByDevice({ ...swim, type: 'run', distanceM: 10_000 }, [], 900)).toBe(false);
   });
 });
