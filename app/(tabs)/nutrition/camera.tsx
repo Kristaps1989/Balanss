@@ -104,7 +104,12 @@ export default function CameraScreen() {
           <Text style={styles.noCamText}>
             {permission?.canAskAgain === false
               ? tr('The camera has no permission. You can choose a photo from your gallery.', 'Kamerai nav atļaujas. Vari izvēlēties foto no galerijas.')
-              : tr('To take a photo of your meal, allow access to the camera.', 'Lai nofotografētu maltīti, atļauj piekļuvi kamerai.')}
+              : mode === 'barcode'
+                ? tr('The camera reads the barcode on this phone. No picture is saved.', 'Kamera nolasa svītrkodu šajā tālrunī. Attēls netiek saglabāts.')
+                : tr(
+                    'Your photo is sent to our server and to the AI company Anthropic (USA), which recognises the food. We delete it after 30 days. If that is fine with you, allow the camera.',
+                    'Tavs foto tiek nosūtīts uz mūsu serveri un AI uzņēmumam Anthropic (ASV), kas atpazīst ēdienu. Pēc 30 dienām to izdzēšam. Ja piekrīti, atļauj kameru.',
+                  )}
           </Text>
           {permission?.canAskAgain !== false && <Button label={tr('Allow camera', 'Atļaut kameru')} variant="light" size="md" onPress={requestPermission} />}
         </View>

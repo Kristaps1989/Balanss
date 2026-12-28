@@ -48,7 +48,7 @@ export function createAi(config: Config): AiService {
   return fakeAi();
 }
 
-/** The copy engines for one user: Claude only while they keep AI personalisation on. */
-export function copyAiFor(ai: AiService, user: { aiPersonalization: boolean }): Pick<AiService, 'tone' | 'summary' | 'recipes'> {
-  return user.aiPersonalization ? ai : templateAi;
+/** The copy engines for one user: Claude only after they agreed to it and while they keep AI personalisation on. */
+export function copyAiFor(ai: AiService, user: { aiPersonalization: boolean; aiConsentAt: Date | null }): Pick<AiService, 'tone' | 'summary' | 'recipes'> {
+  return user.aiPersonalization && user.aiConsentAt ? ai : templateAi;
 }

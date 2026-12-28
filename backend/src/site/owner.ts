@@ -26,6 +26,6 @@ export function ownerLine(lang: Lang): string {
 
 /** Date the current privacy policy and terms take effect (shown on both pages), written out per language. */
 export const POLICY_DATE: Record<Lang, string> = {
-  en: '11 November 2026',
-  lv: '2026. gada 11. novembris',
+  en: '28 December 2026',
+  lv: '2026. gada 28. decembris',
 };

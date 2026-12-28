@@ -4,6 +4,7 @@ import type {
   Pantry,
   PantryScanResponse,
   AddWaterResponse,
+  AiReportKind,
   AnalyzeMealRequest,
   AnalyzeMealResponse,
   AuthTokens,
@@ -43,7 +44,8 @@ import type {
 /** Everything the app can ask the backend. Implemented by HttpApi and MockApi. */
 export interface Api {
   // auth
-  requestMagicLink(email: string): Promise<{ devToken?: string }>;
+  requestMagicLink(email: string): Promise<{ devToken?: string; codeLogin?: boolean }>;
+  signInWithCode(email: string, code: string): Promise<AuthTokens>;
   verifyMagicLink(token: string): Promise<AuthTokens>;
   signInWithGoogle(idToken: string): Promise<AuthTokens>;
   signInWithApple(identityToken: string, firstName?: string): Promise<AuthTokens>;
@@ -87,12 +89,14 @@ export interface Api {
   movement(date: string, days?: number): Promise<MovementOverview>;
   sleep(date: string): Promise<SleepOverview>;
   createActivity(req: CreateActivityRequest): Promise<Workout>;
+  deleteActivity(id: string): Promise<void>;
 
   // AI copy
   tipToday(date: string): Promise<Tip>;
   tipNext(date: string): Promise<Tip>;
   acceptTip(id: string): Promise<Tip>;
   reportTip(id: string, reason: TipReportReason): Promise<void>;
+  reportAi(kind: AiReportKind, reason: TipReportReason): Promise<void>;
   /** After a pantry change: a new tip from what is at home (not counted as "Cits ieteikums"). */
   refreshTip(date: string): Promise<Tip>;
 

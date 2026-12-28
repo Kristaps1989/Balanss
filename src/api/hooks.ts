@@ -54,6 +54,12 @@ export function useMeMutation<A>(fn: (arg: A) => Promise<Me>) {
 }
 
 /** Invalidate everything that depends on the day's logged data. */
+/** An activity was added or removed: Move and that day's numbers. */
+export function invalidateActivity(qc: ReturnType<typeof useQueryClient>, date: string) {
+  qc.invalidateQueries({ queryKey: ['movement'] });
+  qc.invalidateQueries({ queryKey: keys.day(date) });
+}
+
 export function invalidateDay(qc: ReturnType<typeof useQueryClient>, date: string) {
   qc.invalidateQueries({ queryKey: keys.day(date) });
   // The focus tip is written from the day's numbers; the server writes a new one after a meal.

@@ -81,7 +81,7 @@ describe('overviews for the seeded sample user', () => {
 
   it('GET /health/movement', async () => {
     const m = (await call({ method: 'GET', url: `/v1/health/movement?days=7&date=${TODAY}` })).json() as MovementOverview;
-    expect(m.today).toEqual({ steps: { value: 6430, target: 8000 }, activeKcal: 310, activeKcalTarget: 390 });
+    expect(m.today).toEqual({ steps: { value: 6430, target: 8000 }, activeKcal: 310, manualKcal: 0, activeKcalTarget: 390 });
     expect(m.days.map((d) => d.steps)).toEqual([7820, 9140, 5600, 8310, 7050, 10220, 6430]);
     expect(m.restingHr).toEqual({ today: 61, series: [63, 62, 62, 60, 61, 62, 61] });
     expect(m.hrv).toEqual({ today: 42, series: [38, 41, 40, 44, 39, 43, 42] });
@@ -101,11 +101,57 @@ describe('overviews for the seeded sample user', () => {
 
   it('POST /activities stores a manual workout with a Latvian name', async () => {
     const res = await call({ method: 'POST', url: '/v1/activities', payload: { type: 'swim', startedAt: '2026-09-27T15:00:00Z', durationMin: 40 } });
-    expect(res.json()).toMatchObject({ type: 'swim', name: 'Peldēšana', source: 'manual', kcal: null, zones: null, device: null });
+    expect(res.json()).toMatchObject({ type: 'swim', name: 'Peldēšana', source: 'manual', kcal: expect.any(Number), zones: null, device: null });
     const other = await call({ method: 'POST', url: '/v1/activities', payload: { type: 'other', startedAt: '2026-09-27T16:00:00Z', durationMin: 10, kcal: 40 } });
     expect(other.json()).toMatchObject({ name: 'Aktivitāte', kcal: 40 });
     const m = (await call({ method: 'GET', url: `/v1/health/movement?date=${TODAY}` })).json() as MovementOverview;
     expect(m.workouts.map((w) => w.name)).toContain('Peldēšana');
+  });
+});
+
+describe('activities entered by hand', () => {
+  const swim = { type: 'swim', startedAt: `${TODAY}T10:00:00Z`, date: TODAY, durationMin: 40, distanceM: 1800 };
+  const fresh = async (tag: string) => authed(ctx.app, (await loginByEmail(ctx.app, `act-${tag}@piemers.lv`)).accessToken);
+  const overview = async (who: Awaited<ReturnType<typeof fresh>>, date = TODAY) => (await who({ method: 'GET', url: `/v1/health/movement?date=${date}` })).json() as MovementOverview;
+
+  it('estimates the kcal, adds them to the day on Move and Today, and takes them out when deleted', async () => {
+    const who = await fresh('swim');
+    const w = (await who({ method: 'POST', url: '/v1/activities', payload: swim })).json();
+    expect(w).toMatchObject({ distanceM: 1800, counted: true, date: TODAY });
+    expect(w.kcal).toBeGreaterThan(200);
+    expect((await overview(who)).today).toMatchObject({ activeKcal: w.kcal, manualKcal: w.kcal });
+    expect((await who({ method: 'GET', url: `/v1/days/${TODAY}` })).json().movement.activeKcal).toBe(w.kcal);
+    const other = await fresh('thief');
+    expect((await other({ method: 'DELETE', url: `/v1/activities/${w.id}` })).statusCode).toBe(404);
+    expect((await who({ method: 'DELETE', url: `/v1/activities/${w.id}` })).statusCode).toBe(200);
+    expect((await overview(who)).today.activeKcal).toBe(0);
+  });
+
+  it('does not count twice what the watch has, also when it syncs later', async () => {
+    const who = await fresh('twice');
+    const sync = (steps: number, workouts: unknown[]) =>
+      who({ method: 'POST', url: '/v1/health/sync', payload: { source: 'health_connect', devices: ['Watch'], days: [{ date: TODAY, steps, activeKcal: 300, restingHr: null, hrvMs: null }], nights: [], workouts } });
+    await sync(9000, []);
+    // A walk is in the steps already; a swim is not.
+    expect((await who({ method: 'POST', url: '/v1/activities', payload: { type: 'walk', startedAt: `${TODAY}T08:00:00Z`, date: TODAY, durationMin: 30 } })).json().counted).toBe(false);
+    const w = (await who({ method: 'POST', url: '/v1/activities', payload: swim })).json();
+    expect((await overview(who)).today.activeKcal).toBe(300 + w.kcal);
+    const recorded = { externalId: 'late', type: 'swim', startedAt: `${TODAY}T10:05:00Z`, durationMin: 38, kcal: 320, avgHr: null, zones: null, device: 'Watch' };
+    await sync(9000, [recorded]);
+    expect((await overview(who)).today.activeKcal).toBe(300);
+    // A device's own workout cannot be deleted here.
+    const id = (await overview(who)).workouts.find((x) => x.device === 'Watch')!.id;
+    expect((await who({ method: 'DELETE', url: `/v1/activities/${id}` })).statusCode).toBe(404);
+  });
+
+  it('keeps an own name for "other", and private activity needs consent and an adult', async () => {
+    const who = await fresh('private');
+    const base = { startedAt: `${TODAY}T10:00:00Z`, date: TODAY, durationMin: 30 };
+    expect((await who({ method: 'POST', url: '/v1/activities', payload: { ...base, type: 'other', name: 'Sniega šķūrēšana' } })).json().name).toBe('Sniega šķūrēšana');
+    expect((await who({ method: 'POST', url: '/v1/activities', payload: { ...base, type: 'intimate' } })).json().error.code).toBe('consent_required');
+    expect((await who({ method: 'POST', url: '/v1/activities', payload: { ...base, type: 'intimate', consent: true } })).json()).toMatchObject({ name: 'Privāta aktivitāte' });
+    await who({ method: 'PUT', url: '/v1/me/profile', payload: { age: 16 } });
+    expect((await who({ method: 'POST', url: '/v1/activities', payload: { ...base, type: 'intimate', consent: true } })).statusCode).toBe(400);
   });
 });
 

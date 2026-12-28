@@ -2,12 +2,13 @@ import { keepPreviousData, useMutation, useQueries, useQueryClient } from '@tans
 import { router, useLocalSearchParams } from 'expo-router';
 import { useEffect, useRef, useState } from 'react';
 import type { TextInput as TextInputRef } from 'react-native';
-import { ActivityIndicator, Keyboard, Pressable, ScrollView, StyleSheet, Text, TextInput, View } from 'react-native';
+import { ActivityIndicator, Keyboard, Pressable, StyleSheet, Text, TextInput, View } from 'react-native';
 
 import { api, type CreateMealRequest, type FoodItemDraft, type Meal, type MealType } from '@/api';
 import { invalidateDay, keys, useFavourites } from '@/api/hooks';
 import { Button } from '@/components/Button';
 import { Segmented } from '@/components/Controls';
+import { DayChips } from '@/components/DayChips';
 import { Icon } from '@/components/Icon';
 import { Sheet, useKeyboardOpen } from '@/components/Sheet';
 import { confirmLogged } from '@/components/Toast';
@@ -16,7 +17,6 @@ import { getLang, tr } from '@/lib/i18n';
 import { useMealDraft } from '@/lib/mealDraft';
 import { useToday } from '@/lib/today';
 import { PARSE_TEXT_MAX } from '@shared/api';
-import { addDays } from '@shared/dates';
 import { groupByMeal, itemsTotals, MEAL_ORDER, mealLabel, mealTimeOn, mealTypeForTime, scale } from '@shared/nutrition';
 import { colors, fonts, type, themed } from '@/theme';
 
@@ -34,8 +34,6 @@ const toItem = (i: Pick<FoodItemDraft, 'name' | 'grams' | 'per100g' | 'portionLa
 /** After a meal is saved the picker moves on, so breakfast, lunch and dinner can be written one after another. */
 const NEXT_MEAL: Record<MealType, MealType> = { breakfast: 'lunch', lunch: 'dinner', snack: 'dinner', dinner: 'dinner' };
 const isMealType = (v: unknown): v is MealType => typeof v === 'string' && (MEAL_ORDER as string[]).includes(v);
-/** How far back the day chips go: today and the six days before. */
-const DAYS_BACK = 6;
 type Drafts = Record<MealType, string>;
 const NO_DRAFTS: Drafts = { breakfast: '', lunch: '', snack: '', dinner: '' };
 
@@ -59,14 +57,10 @@ export default function FoodAdd() {
   const keyboard = useKeyboardOpen();
   const append = params.mode === 'append';
   const today = useToday();
-  const earliest = addDays(today, -DAYS_BACK);
   // The day the sheet was opened for (from Uzturs) keeps its own chip, even when it is older than the row.
   const [opened] = useState(() => (params.date && /^\d{4}-\d{2}-\d{2}$/.test(params.date) && params.date < today ? params.date : null));
   const [day, setDay] = useState(opened ?? today);
   const date = day > today ? today : day;
-  const chips = Array.from({ length: DAYS_BACK + 1 }, (_, n) => addDays(today, -n));
-  // First, so the chosen day is in sight.
-  if (opened && opened < earliest) chips.unshift(opened);
   const isPast = date < today;
   // An earlier day is usually filled in all at once; today one meal at a time.
   const [mode, setMode] = useState<'meal' | 'day'>(isPast && !isMealType(params.meal) ? 'day' : 'meal');
@@ -360,27 +354,17 @@ export default function FoodAdd() {
 
       {!append && (
         <View style={{ gap: 10 }}>
-          <ScrollView horizontal keyboardShouldPersistTaps="handled" showsHorizontalScrollIndicator={false} contentContainerStyle={styles.days} accessibilityRole="radiogroup" accessibilityLabel={tr('Day', 'Diena')} testID="food-days">
-            {chips.map((d) => {
-              const on = d === date;
-              return (
-                <Pressable
-                  key={d}
-                  onPress={() => {
-                    if (d === date) return;
-                    setDay(d);
-                    // Catching up on a missed day starts at breakfast, today at the meal that fits the clock, unless a meal was chosen.
-                    if (!picked) setMeal(d < today ? 'breakfast' : mealTypeForTime(new Date()));
-                  }}
-                  accessibilityRole="radio"
-                  aria-checked={on}
-                  style={[styles.day, on && styles.dayOn]}
-                  testID={`food-day-${d}`}>
-                  <Text style={[styles.dayText, on && styles.dayTextOn]}>{dayShort(d, today)}</Text>
-                </Pressable>
-              );
-            })}
-          </ScrollView>
+          <DayChips
+            today={today}
+            value={date}
+            extra={opened}
+            onChange={(d) => {
+              setDay(d);
+              // Catching up on a missed day starts at breakfast, today at the meal that fits the clock, unless a meal was chosen.
+              if (!picked) setMeal(d < today ? 'breakfast' : mealTypeForTime(new Date()));
+            }}
+            testID="food"
+          />
           <Segmented
             options={[
               { value: 'meal' as const, label: tr('One meal', 'Viena maltīte') },
@@ -596,11 +580,6 @@ const styles = themed(() => StyleSheet.create({
   addedText: { flex: 1, fontFamily: fonts.bodySemi, fontSize: 15, color: colors.ink },
   addedIcon: { width: 44, height: 44, alignItems: 'center', justifyContent: 'center' },
   undo: { minHeight: 44, paddingHorizontal: 14, justifyContent: 'center' },
-  days: { gap: 8, paddingRight: 8 },
-  day: { minHeight: 44, borderRadius: 22, paddingHorizontal: 16, alignItems: 'center', justifyContent: 'center', backgroundColor: colors.chip },
-  dayOn: { backgroundColor: colors.ink },
-  dayText: { fontFamily: fonts.bodySemi, fontSize: 15, color: colors.ink },
-  dayTextOn: { color: colors.onInk },
   boxInput: { minHeight: 48, paddingTop: 12, paddingBottom: 12 },
   boxEmpty: { borderColor: colors.inputBorder, borderWidth: 1 },
 }));

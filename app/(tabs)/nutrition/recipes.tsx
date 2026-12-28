@@ -5,7 +5,7 @@ import { Pressable, StyleSheet, Text, View } from 'react-native';
 
 import { ApiError, api, type Recipe } from '@/api';
 import { invalidateDay, useMe, useRecipes } from '@/api/hooks';
-import { AiLabel } from '@/components/AiLabel';
+import { AiLabel, AiReport } from '@/components/AiLabel';
 import { Button } from '@/components/Button';
 import { Card } from '@/components/Card';
 import { BackButton } from '@/components/Header';
@@ -84,6 +84,7 @@ export default function Recipes() {
         )}
       </Text>
       <AiLabel ai={r.data.aiGenerated} />
+      {r.data.aiGenerated && <AiReport kind="recipe" />}
     </Screen>
   );
 }

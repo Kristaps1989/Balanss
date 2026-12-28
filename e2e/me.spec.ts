@@ -38,6 +38,7 @@ test('export my data and delete the account', async ({ page, request }) => {
   await page.getByTestId('devices-later').click();
   await page.getByTestId('goals-next').click();
   await page.getByTestId('skip-test').click();
+  await page.getByTestId('ai-consent-no').click();
   await page.getByRole('button', { name: 'Mans profils' }).click();
 
   // The export downloads a JSON file straight from the single-use link.

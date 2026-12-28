@@ -6,7 +6,7 @@ import type { MagicLinkResponse } from '../../../shared/api';
 import { langFromHeader } from '../../../shared/i18n';
 import { magicLinks } from '../db/schema';
 import { parse, unauthorized } from '../errors';
-import { randomToken, sha256 } from '../lib/crypto';
+import { randomToken, safeEqual, sha256 } from '../lib/crypto';
 import { findOrCreateUser, issueTokens, logout, MAGIC_LINK_TTL_MS, normalizeEmail, rotateRefreshToken } from '../services/auth';
 
 const TokenBody = z.object({ refreshToken: z.string().min(10).max(200) });
@@ -31,6 +31,8 @@ export const authRoutes: FastifyPluginAsync = async (app) => {
 
   app.post('/magic-link', limited, async (req): Promise<MagicLinkResponse> => {
     const { email } = parse(z.object({ email: z.string().trim().toLowerCase().pipe(z.email()).pipe(z.string().max(254)) }), req.body);
+    // Google Play reviewers: no mail, the app asks for the code instead.
+    if (config.reviewLogin && email === config.reviewLogin.email) return { ok: true, codeLogin: true };
     const token = randomToken(32);
     await db.insert(magicLinks).values({
       email: normalizeEmail(email),
@@ -56,6 +58,15 @@ export const authRoutes: FastifyPluginAsync = async (app) => {
       .returning({ email: magicLinks.email });
     if (!link) throw unauthorized('invalid_token', 'The sign-in link is invalid, expired or already used');
     const { user, isNew } = await findOrCreateUser(db, 'email', { sub: link.email, email: link.email, emailVerified: true });
+    return issueTokens(db, config, user, isNew);
+  });
+
+  // Only the one review account from the server settings; off (401) when it is not set.
+  app.post('/code', limited, async (req) => {
+    const { email, code } = parse(z.object({ email: z.string().trim().toLowerCase().max(254), code: z.string().trim().max(200) }), req.body);
+    const review = config.reviewLogin;
+    if (!review || email !== review.email || !safeEqual(sha256(code), sha256(review.code))) throw unauthorized('invalid_code', 'The sign-in code is not valid');
+    const { user, isNew } = await findOrCreateUser(db, 'email', { sub: review.email, email: review.email, emailVerified: true });
     return issueTokens(db, config, user, isNew);
   });
 

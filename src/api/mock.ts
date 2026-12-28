@@ -28,6 +28,7 @@ import type {
   WeeklySummary,
   Workout,
 } from '@shared/api';
+import { activityKcal, WORKOUT_NAMES } from '@shared/activity';
 import { PANTRY_FRESH_DAYS } from '@shared/api';
 import { addDays, lastNDates, mondayOf, parseISODate, toISODate } from '@shared/dates';
 import { itemsTotals, mealTypeForTime, scale } from '@shared/nutrition';
@@ -408,7 +409,7 @@ function dayFor(date: string): Day {
     week: { loggedDays: new Set(s.meals.filter((m) => m.date <= date && m.date >= addDays(date, -6)).map((m) => m.date)).size, days: 7 },
     movement: {
       steps: { value: h?.steps ?? 0, target: T.steps },
-      activeKcal: h?.activeKcal ?? 0,
+      activeKcal: (h?.activeKcal ?? 0) + manualOn(date),
       activeKcalTarget: T.activeKcal,
       restingHr: h?.restingHr ?? null,
       hrvMs: h?.hrvMs ?? null,
@@ -421,6 +422,9 @@ function dayFor(date: string): Day {
     care: s.me.care,
   };
 }
+
+/** Active kcal of activities entered by hand on that day. */
+const manualOn = (date: string) => S().workouts.filter((w) => w.source === 'manual' && w.counted && w.date === date).reduce((sum, w) => sum + (w.kcal ?? 0), 0);
 
 function withTone(me: Me): Me {
   return { ...me, tone: effectiveTone(me.tonePreference, me.personality?.levels ?? null) };
@@ -505,6 +509,7 @@ export class MockApi implements Api {
     await delay();
     return tokensFor(token.replace(/^mock:/, ''));
   };
+  signInWithCode = async (email: string) => tokensFor(email);
   signInWithGoogle = async () => tokensFor('ilze@piemers.lv');
   signInWithApple = async () => tokensFor('ilze@piemers.lv');
   logout = async () => {
@@ -701,7 +706,7 @@ export class MockApi implements Api {
     const dates = lastNDates(date, n);
     const h = s.days[date];
     return {
-      today: { steps: { value: h?.steps ?? 0, target: s.me.targets.steps }, activeKcal: h?.activeKcal ?? 0, activeKcalTarget: s.me.targets.activeKcal },
+      today: { steps: { value: h?.steps ?? 0, target: s.me.targets.steps }, activeKcal: (h?.activeKcal ?? 0) + manualOn(date), manualKcal: manualOn(date), activeKcalTarget: s.me.targets.activeKcal },
       days: dates.map((d) => ({ date: d, steps: s.days[d]?.steps ?? 0 })),
       restingHr: { today: h?.restingHr ?? null, series: dates.map((d) => s.days[d]?.restingHr ?? null) },
       hrv: { today: h?.hrvMs ?? null, series: dates.map((d) => s.days[d]?.hrvMs ?? null) },
@@ -722,30 +727,27 @@ export class MockApi implements Api {
     };
   };
   createActivity: Api['createActivity'] = async (req) => {
-    const names: Record<string, string> = {
-      walk: 'Pastaiga',
-      nordic_walk: 'Nūjošana',
-      run: 'Skriešana',
-      bike: 'Riteņbraukšana',
-      yoga: 'Joga',
-      strength: 'Spēka treniņš',
-      swim: 'Peldēšana',
-      other: 'Aktivitāte',
-    };
     const w: Workout = {
       id: id('w'),
       type: req.type,
-      name: names[req.type],
+      name: (req.type === 'other' && req.name) || WORKOUT_NAMES[req.type].lv,
       startedAt: req.startedAt,
       durationMin: req.durationMin,
-      kcal: req.kcal ?? null,
+      kcal: req.kcal ?? activityKcal({ type: req.type, effort: req.effort ?? 'moderate', durationMin: req.durationMin, distanceM: req.distanceM }, S().me.profile.weightKg),
       avgHr: null,
       zones: null,
       device: null,
       source: 'manual',
+      date: req.date ?? toISODate(new Date(req.startedAt)),
+      distanceM: req.distanceM ?? null,
+      counted: req.counted ?? true,
     };
     S().workouts.push(w);
     return w;
+  };
+  deleteActivity: Api['deleteActivity'] = async (workoutId) => {
+    const s = S();
+    s.workouts = s.workouts.filter((w) => w.id !== workoutId);
   };
 
   tipToday: Api['tipToday'] = async (date) => {
@@ -813,6 +815,7 @@ export class MockApi implements Api {
     const s = S();
     s.tips = s.tips.filter((t) => t.id !== tipId);
   };
+  reportAi: Api['reportAi'] = async () => {};
   weeklySummary: Api['weeklySummary'] = async (date) => {
     const s = S();
     if (s.me.plan !== 'pro') throw new ApiError(402, 'pro_required', 'Pro required');

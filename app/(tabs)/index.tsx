@@ -4,7 +4,7 @@ import { Image, Pressable, StyleSheet, Text, View } from 'react-native';
 
 import { api, type Day, type Meal, type Me, type Progress, type Tip, type TipFocus, type ToneStyle, type WeeklyQuestion } from '@/api';
 import { keys, useDay, useMe, useTip, useWeeklyQuestion, useWeeklySummary } from '@/api/hooks';
-import { AiLabel } from '@/components/AiLabel';
+import { AiLabel, AiReport } from '@/components/AiLabel';
 import { Avatar } from '@/components/Avatar';
 import { Button } from '@/components/Button';
 import { CareCard } from '@/components/CareCard';
@@ -540,6 +540,7 @@ function WeeklyQuestionCard({ date }: { date: string }) {
           <Text style={type.caption}>{tr('Optional — feel free to leave it.', 'Nav obligāti — vari arī izlaist.')}</Text>
         </View>
       )}
+      {q.aiGenerated && <AiReport kind="question" />}
     </Card>
   );
 }

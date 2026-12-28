@@ -15,6 +15,7 @@ import { useAppServices } from '@/lib/services';
 import { useActiveLang } from '@/lib/i18n';
 import { useSession } from '@/lib/session';
 import { useActiveTheme } from '@/lib/theme';
+import { AiConsent } from '@/screens/AiConsent';
 import { appFonts, colors } from '@/theme';
 
 SplashScreen.preventAutoHideAsync().catch(() => undefined);
@@ -63,6 +64,7 @@ function Gate() {
   if (signedIn && me.isError && !me.data) return <ErrorState onRetry={() => me.refetch()} />;
 
   return (
+    <>
     <Stack screenOptions={{ headerShown: false, contentStyle: { backgroundColor: colors.bg } }}>
       <Stack.Protected guard={!onboarded}>
         <Stack.Screen name="(onboarding)" />
@@ -83,5 +85,7 @@ function Gate() {
       </Stack.Protected>
       <Stack.Screen name="auth" />
     </Stack>
+    {onboarded && me.data?.aiConsentNeeded && <AiConsent />}
+    </>
   );
 }

@@ -9,18 +9,18 @@ import { BackButton } from '@/components/Header';
 import { Screen } from '@/components/Screen';
 import { tr } from '@/lib/i18n';
 import { appleAvailable, googleAvailable, SignInCancelled, signInWithApple, signInWithGoogle } from '@/lib/auth';
+import { privacyUrl, termsUrl } from '@/lib/links';
 import { colors, fonts, type, themed } from '@/theme';
 
 // The website has each page in both languages (English at /terms and /privacy, Latvian at the original paths).
-const termsUrl = () => process.env.EXPO_PUBLIC_TERMS_URL ?? tr('https://zestwell.app/terms', 'https://zestwell.app/noteikumi');
-const privacyUrl = () => process.env.EXPO_PUBLIC_PRIVACY_URL ?? tr('https://zestwell.app/privacy', 'https://zestwell.app/privatums');
 
-type Step = 'closed' | 'edit' | 'sent';
+type Step = 'closed' | 'edit' | 'sent' | 'code';
 
 /** Sāksim ar kontu (prototype: Onb-Login.dc.html). */
 export default function Login() {
   const [step, setStep] = useState<Step>('closed');
   const [email, setEmail] = useState('');
+  const [code, setCode] = useState('');
   const [devToken, setDevToken] = useState<string | undefined>();
   const [busy, setBusy] = useState<'google' | 'apple' | 'email' | 'verify' | null>(null);
   const [error, setError] = useState<string | null>(null);
@@ -53,7 +53,7 @@ export default function Login() {
     run('email', async () => {
       const res = await api.requestMagicLink(email.trim());
       setDevToken(res.devToken);
-      setStep('sent');
+      setStep(res.codeLogin ? 'code' : 'sent');
     });
 
   return (
@@ -106,6 +106,13 @@ export default function Login() {
               testID="email-input"
             />
             <Button label={tr('Send sign-in link', 'Sūtīt pieslēgšanās saiti')} size="md" onPress={send} loading={busy === 'email'} disabled={!/.+@.+\..+/.test(email.trim())} testID="email-send" />
+          </View>
+        )}
+        {step === 'code' && (
+          <View style={{ gap: 8 }}>
+            <Text style={styles.label}>{tr('Sign-in code', 'Pieslēgšanās kods')}</Text>
+            <TextInput value={code} onChangeText={setCode} autoCapitalize="none" autoCorrect={false} autoFocus accessibilityLabel={tr('Sign-in code', 'Pieslēgšanās kods')} style={styles.input} testID="code-input" />
+            <Button label={tr('Sign in', 'Pieslēgties')} size="md" onPress={() => run('verify', () => api.signInWithCode(email.trim(), code.trim()))} loading={busy === 'verify'} disabled={!code.trim()} testID="code-send" />
           </View>
         )}
         {step === 'sent' && (

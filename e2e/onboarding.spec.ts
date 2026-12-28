@@ -48,6 +48,11 @@ test('new user completes onboarding with the personality test', async ({ page })
   await expect(page.getByText('Šis nav klīnisks vai diagnostisks tests.', { exact: false })).toBeVisible();
   await page.getByTestId('start-app').click();
 
+  // Asked once whether the numbers may go to the AI; nothing is sent before that
+  await expect(page.getByTestId('ai-consent')).toContainText('Anthropic');
+  await page.getByTestId('ai-consent-yes').click();
+  await expect(page.getByTestId('ai-consent')).toHaveCount(0);
+
   // Home with the user's name and a tone-adapted tip
   await expect(page.getByTestId('home')).toBeVisible();
   await expect(page.getByRole('heading', { name: /Anna/ })).toBeVisible();
@@ -56,6 +61,7 @@ test('new user completes onboarding with the personality test', async ({ page })
   // Onboarding is not shown again after reload
   await page.reload();
   await expect(page.getByTestId('home')).toBeVisible();
+  await expect(page.getByTestId('ai-consent')).toHaveCount(0);
 });
 
 test('user can skip the personality test and gets a neutral tone', async ({ page }) => {
@@ -69,6 +75,7 @@ test('user can skip the personality test and gets a neutral tone', async ({ page
   await page.getByTestId('devices-later').click();
   await page.getByTestId('goals-next').click();
   await page.getByTestId('skip-test').click();
+  await page.getByTestId('ai-consent-no').click();
   await expect(page.getByTestId('home')).toBeVisible();
   await page.getByRole('button', { name: 'Mans profils' }).click();
   await expect(page.getByText('Profila nav — ieteikumi ir neitrālā tonī.', { exact: false })).toBeVisible();

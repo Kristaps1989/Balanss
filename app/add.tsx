@@ -41,7 +41,7 @@ export default function AddSheet() {
         router.back();
       },
     },
-    { label: tr('Activity', 'Aktivitāte'), hint: tr("If your watch didn't catch it", 'Ja pulkstenis to neredzēja'), icon: 'movement', tint: colors.moveDeep, bg: colors.moveSoft, run: go('/activity') },
+    { label: tr('Activity', 'Aktivitāte'), hint: tr('Swimming, dancing… today or earlier', 'Peldēšana, dejas… šodien vai agrāk'), icon: 'movement', tint: colors.moveDeep, bg: colors.moveSoft, run: go('/activity') },
     {
       label: tr('Weight', 'Svars'),
       hint: kg ? tr(`Last: ${formatNumber(kg, 1)} kg`, `Pēdējais: ${formatNumber(kg, 1)} kg`) : tr('Log your weight', 'Pieraksti svaru'),

@@ -65,6 +65,9 @@ export default defineRailway(() => {
       GOOGLE_CLIENT_IDS: preserve(),
       REVENUECAT_WEBHOOK_SECRET: preserve(),
       EXPO_ACCESS_TOKEN: preserve(),
+      // Google Play review account (docs/RAILWAY.md); sign-in with a code is off while these are not set.
+      REVIEW_EMAIL: preserve(),
+      REVIEW_CODE: preserve(),
     },
   });
 

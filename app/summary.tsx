@@ -3,7 +3,7 @@ import { StyleSheet, Text, View } from 'react-native';
 
 import { ApiError } from '@/api';
 import { useMe, useWeeklySummary } from '@/api/hooks';
-import { AiLabel } from '@/components/AiLabel';
+import { AiLabel, AiReport } from '@/components/AiLabel';
 import { Button } from '@/components/Button';
 import { Card } from '@/components/Card';
 import { BackButton } from '@/components/Header';
@@ -105,6 +105,7 @@ export default function Summary() {
       )}
 
       <AiLabel ai={d.aiGenerated} />
+      {d.aiGenerated && <AiReport kind="summary" />}
       <Text style={type.caption}>
         {tr(
           `Based on ${d.stats.daysLogged} ${plural(d.stats.daysLogged, 'day', 'days')} with entries. The analysis describes habits, not your state of health.`,

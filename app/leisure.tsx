@@ -4,6 +4,7 @@ import { Linking, Pressable, StyleSheet, Text, View } from 'react-native';
 
 import { api, ApiError, type EventWhen, type LeisureItem, type LeisureKind, type LeisureResponse, type MovieWhere } from '@/api';
 import { keys, useMe } from '@/api/hooks';
+import { AiReport } from '@/components/AiLabel';
 import { Button } from '@/components/Button';
 import { Card } from '@/components/Card';
 import { ChipGroup, MultiChipGroup, PillChoice, Segmented } from '@/components/Controls';
@@ -192,6 +193,7 @@ function Results({ data, today }: { data: LeisureResponse; today: string }) {
             : tr('ZestWell ideas with no set time.', 'ZestWell idejas bez konkrēta laika.')}
         </Text>
       )}
+      {data.items.length > 0 && data.live && <AiReport kind="leisure" />}
     </View>
   );
 }

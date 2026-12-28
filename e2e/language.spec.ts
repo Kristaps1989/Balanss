@@ -47,6 +47,7 @@ test('onboarding in English with the 10-statement test, then a switch to Latvian
   await expect(page.getByTestId('style-name')).not.toBeEmpty();
   await expect(page.getByText('This is not a clinical or diagnostic test.', { exact: false })).toBeVisible();
   await page.getByTestId('start-app').click();
+  await page.getByTestId('ai-consent-yes').click();
 
   // Today, in English: tabs, and a tip written by the server in English.
   await expect(page.getByTestId('home')).toBeVisible();

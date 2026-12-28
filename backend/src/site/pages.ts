@@ -124,8 +124,8 @@ function home(lang: Lang): string {
   <div>
     <h2>${t('The same data. Your tone.', 'Tie paši dati. Tavs tonis.')}</h2>
     <p>${t(
-      'A short personality test at the start, 20 statements, decides how ZestWell talks to you: with a plan and numbers, with something new, or gently and with no pressure.',
-      'Īss personības tests sākumā, 20 apgalvojumi, nosaka, kā ZestWell ar tevi runā: ar plānu un skaitļiem, ar kaut ko jaunu vai maigi un bez spiediena.',
+      'A short personality test at the start, 10 statements, decides how ZestWell talks to you: with a plan and numbers, with something new, or gently and with no pressure.',
+      'Īss personības tests sākumā, 10 apgalvojumi, nosaka, kā ZestWell ar tevi runā: ar plānu un skaitļiem, ar kaut ko jaunu vai maigi un bez spiediena.',
     )}</p>
     <p class="note">${t(
       'This is not a clinical or diagnostic test. You can change the tone and delete the profile at any time.',
@@ -235,12 +235,13 @@ function privacy(): string {
 ${table(
   ['Dati', 'No kurienes', 'Kam'],
   [
-    [`<b>Konts:</b> e-pasta adrese; Google vai Apple konta identifikators; vārds, ja to nodod Google vai Apple; lietotnes valoda (angļu vai latviešu).`, `Tu, pieslēdzoties`, `Pieslēgšanās, konta pārvaldība; padomi, atgādinājumi un e-pasti tavā valodā`],
+    [`<b>Konts:</b> e-pasta adrese; Google vai Apple konta identifikators; vārds, ko ieraksti vai ko nodod Google vai Apple; lietotnes valoda (angļu vai latviešu).`, `Tu, pieslēdzoties`, `Pieslēgšanās, konta pārvaldība; padomi, atgādinājumi un e-pasti tavā valodā`],
     [`<b>Profils:</b> vecums, dzimums, augums, svars, aktivitātes līmenis, mērķi, vēlamais svars, ēšanas paradumi (piemēram, veģetārs, no kā izvairies, īss apraksts par paradumiem).`, `Tu`, `Dienas mērķu aprēķins, piemēroti ieteikumi`],
     [`<b>Uzturs:</b> maltītes, produkti, porcijas, uzturvērtības, ūdens, svars, izlase, produkti ledusskapī. Maltīšu foto.`, `Tu`, `Dienas pārskats, foto analīze`],
-    [`<b>Veselības dati no Health Connect</b> (tikai lasīšana): soļi, aktīvās kalorijas, pulss miera stāvoklī, sirdsdarbības mainība (HRV), miegs un tā fāzes, treniņi (veids, ilgums, vidējais pulss, pulsa zonas), svars, ierīču nosaukumi.`, `Health Connect tavā telefonā, ar tavu atļauju`, `Kustības un miega pārskats`],
+    [`<b>Veselības dati no Health Connect</b> (tikai lasīšana): soļi, aktīvās, kopējās un miera (bazālās) kalorijas, pulss, pulss miera stāvoklī, sirdsdarbības mainība (HRV), miegs un tā fāzes, treniņi (veids, ilgums, vidējais pulss, pulsa zonas), svars, ierīču nosaukumi.`, `Health Connect tavā telefonā, ar tavu atļauju`, `Kustības un miega pārskats`],
+    [`<b>Aktivitātes, ko pievieno pats:</b> veids vai tavs nosaukums, diena un aptuvenais laiks, ilgums, attālums, intensitāte un no tā un tava svara aprēķinātā enerģija. Vari pievienot arī “privātu aktivitāti” (intimitāti); tie ir dati par dzimumdzīvi, tāpēc glabājam tos tikai tad, ja tev ir vismaz 18 gadi un tu tam atsevišķi piekrīti. Citas ziņas par to neglabājam, neizmantojam padomos vai paziņojumos un nekad nesūtām AI.`, `Tu`, `Kustības pārskats`],
     [`<b>Soļi no telefona soļu sensora</b>, ja izvēlies skaitīt soļus ar telefonu (bez pulksteņa): soļu skaits pa dienām, no tā aprēķinātās aktīvās kalorijas, telefona modeļa nosaukums.`, `Tavs telefons, ar tavu atļauju (fiziskā aktivitāte)`, `Kustības pārskats`],
-    [`<b>Personības tests:</b> 20 atbildes, piecu īpašību līmeņi un no tiem izvēlētais komunikācijas tonis.`, `Tu, ja izvēlies pildīt testu`, `Padomu un atgādinājumu tonis`],
+    [`<b>Personības tests:</b> 10 atbildes, piecu īpašību līmeņi un no tiem izvēlētais komunikācijas tonis.`, `Tu, ja izvēlies pildīt testu`, `Padomu un atgādinājumu tonis`],
     [`<b>Ieteikumi un atgriezeniskā saite:</b> padomi, nedēļas jautājumi un tavas atbildes, pieņemtie, noraidītie un ziņotie padomi, nedēļas kopsavilkumi, receptes.`, `Lietotne, tu`, `Personalizēti, neatkārtojoši ieteikumi`],
     [`<b>Iestatījumi:</b> atgādinājumi, tonis, AI personalizācija, laika josla, pilsēta brīvā laika idejām.`, `Tu`, `Lietotnes darbība`],
     [`<b>Tehniskie dati:</b> paziņojumu (push) marķieris un platforma, pieslēgšanās marķieri (glabāti jaukti), pēdējās aktivitātes laiks, abonementa plāns un tā beigu datums.`, `Telefons, lietotne, veikals`, `Paziņojumi, drošība, Pro funkcijas`],
@@ -251,7 +252,7 @@ ${table(
 <h2>3. Tiesiskais pamats</h2>
 <ul>
 <li><b>Līguma izpilde</b> (VDAR 6. panta 1. punkta b) apakšpunkts): konts, profils, uztura dati, iestatījumi, abonements.</li>
-<li><b>Skaidra piekrišana</b> (VDAR 9. panta 2. punkta a) apakšpunkts): veselības dati no Health Connect un personības testa rezultāti. Health Connect atļaujas dod un atsauc telefona iestatījumos, personības profilu vari dzēst lietotnē. Piekrišanas atsaukšana neietekmē iepriekšējās apstrādes likumību.</li>
+<li><b>Skaidra piekrišana</b> (VDAR 9. panta 2. punkta a) apakšpunkts): veselības dati no Health Connect un telefona soļu sensora, personības testa rezultāti, tavu skaitļu sūtīšana AI (lietotnē jautājam atsevišķi) un privātas aktivitātes (jautājam atsevišķi; lai atsauktu, izdzēs ierakstu). Health Connect atļaujas dod un atsauc telefona iestatījumos, personības profilu vari dzēst lietotnē. Piekrišanas atsaukšana neietekmē iepriekšējās apstrādes likumību.</li>
 <li><b>Leģitīmās intereses</b> (VDAR 6. panta 1. punkta f) apakšpunkts): drošība, ļaunprātīgas izmantošanas novēršana, tehniskie žurnāli.</li>
 <li><b>Juridisks pienākums</b>: ja normatīvie akti prasa glabāt vai izpaust noteiktu informāciju.</li>
 </ul>
@@ -260,11 +261,11 @@ ${table(
 <p>Maltīšu foto atpazīšanai, teksta ievades apstrādei un personalizētiem ieteikumiem izmantojam Anthropic Claude modeļus. Mūsu serveris nosūta tikai to, kas vajadzīgs konkrētajam uzdevumam:</p>
 <ul>
 <li><b>Foto analīze</b>: maltītes vai ledusskapja foto, vai tevis ierakstītais apraksts.</li>
-<li><b>Padomi, jautājumi, kopsavilkumi, receptes</b>: dienas skaitļi pret mērķiem (uzturs, soļi, miegs), dzimums, izvēlētais tonis, ēšanas paradumi un iepriekšējo padomu vērtējumi.</li>
+<li><b>Padomi, jautājumi, kopsavilkumi, receptes</b>: tikai tad, ja lietotnē tam piekrīti: dienas skaitļi pret mērķiem (uzturs, soļi, miegs), gulētiešanas laiks un miega logs, pēdējo 28 dienu vidējie rādītāji un paradumi, biežāk ierakstītie un iecienītie produkti, produkti mājās, dzimums, izvēlētais tonis, ēšanas paradumi, atbildes uz nedēļas jautājumiem un iepriekšējo padomu vērtējumi. Aktivitātes, ko pievieno pats, netiek sūtītas.</li>
 <li><b>Brīvā laika idejas</b>: tava izvēlētā pilsēta un meklējuma veids. Meklēšanu tīmeklī veic Anthropic.</li>
 </ul>
 <p>Mēs <b>nekad nesūtām</b> tavu vārdu, e-pastu vai personības testa atbildes un rezultātus. Tiek nosūtīts tikai no tiem izvēlētais tonis (piemēram, “maigi, bez spiediena”). Saskaņā ar Anthropic komerciālajiem noteikumiem API dati netiek izmantoti modeļu apmācībai.</p>
-<p>Lietotnē (Es → AI un privātums) vari izslēgt <b>AI personalizāciju</b>. Tad padomi, jautājumi un atgādinājumi tiek veidoti no gataviem šabloniem mūsu serverī. Foto analīze un brīvā laika meklēšana joprojām izmanto AI, jo bez tā šīs funkcijas nedarbojas; vari tās vienkārši neizmantot.</p>
+<p>Lietotnē (Es → AI un privātums) vari jebkurā brīdī ieslēgt vai izslēgt <b>AI personalizāciju</b>. Kamēr neesi piekritis, tā ir izslēgta. Kad tā ir izslēgta, padomi, jautājumi un atgādinājumi tiek veidoti no gataviem šabloniem mūsu serverī. Foto analīze un brīvā laika meklēšana joprojām izmanto AI, jo bez tā šīs funkcijas nedarbojas; vari tās vienkārši neizmantot.</p>
 <p>AI rezultāti ir aptuveni (piemēram, kalcijs vienmēr ir novērtējums) un var būt kļūdaini. Pārbaudi tos un labo, ja vajag.</p>
 
 <h2>5. Kur glabājam datus</h2>

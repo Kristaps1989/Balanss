@@ -234,6 +234,7 @@ export async function seedIlze(db: Db, today: string, now: Date = new Date()): P
       reminders: { ...DEFAULT_REMINDERS, frequency: 'mid', sleepLeadMin: 45 },
       devices: { source: 'health_connect', connected: true, devices: ['Apple Watch', 'Polar H10'], lastSyncAt: now.toISOString() },
       onboardingDone: true,
+      aiConsentAt: new Date(),
       timezone: SEED_TZ,
       createdAt: zonedTime(addDays(today, -HISTORY_DAYS - 2), '19:30', SEED_TZ),
     })
@@ -450,6 +451,7 @@ export async function seedMarta(db: Db, today: string, now: Date = new Date()): 
       reminders: DEFAULT_REMINDERS,
       devices: { source: 'health_connect', connected: true, devices: ['Telefons'], lastSyncAt: now.toISOString() },
       onboardingDone: true,
+      aiConsentAt: new Date(),
       timezone: SEED_TZ,
       createdAt: zonedTime(addDays(today, -10), '20:00', SEED_TZ),
     })

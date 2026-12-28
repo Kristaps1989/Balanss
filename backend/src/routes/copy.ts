@@ -2,7 +2,7 @@ import { and, eq } from 'drizzle-orm';
 import type { FastifyPluginAsync } from 'fastify';
 import { z } from 'zod';
 
-import { tips, weeklyQuestions } from '../db/schema';
+import { aiReports, tips, weeklyQuestions } from '../db/schema';
 import { badRequest, notFound, parse } from '../errors';
 import { getOrCreateTip, getWeeklyQuestion, nextTip, refreshTip, reportTip } from '../services/copy';
 import { toTip, toWeeklyQuestion } from '../services/day';
@@ -48,6 +48,19 @@ export const copyRoutes: FastifyPluginAsync = async (app) => {
     await reportTip(app.deps, req.userId, id, reason);
     // Only the reason code is logged, never the tip text.
     req.log.info({ tipReport: { reason } }, 'tip reported');
+    return { ok: true as const };
+  });
+
+  app.post('/ai-reports', async (req) => {
+    const { kind, reason } = parse(
+      z.object({
+        kind: z.enum(['question', 'summary', 'recipe', 'trends', 'leisure', 'food']),
+        reason: z.enum(['not_relevant', 'wrong_data', 'inappropriate', 'other']),
+      }),
+      req.body,
+    );
+    await db.insert(aiReports).values({ userId: req.userId, kind, reason });
+    req.log.info({ aiReport: { kind, reason } }, 'AI content reported');
     return { ok: true as const };
   });
 

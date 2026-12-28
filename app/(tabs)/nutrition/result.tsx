@@ -6,6 +6,7 @@ import { useSafeAreaInsets } from 'react-native-safe-area-context';
 
 import { api, type MealType } from '@/api';
 import { invalidateDay } from '@/api/hooks';
+import { AiReport } from '@/components/AiLabel';
 import { Button } from '@/components/Button';
 import { RoundButton, Segmented } from '@/components/Controls';
 import { IconButton } from '@/components/Header';
@@ -133,6 +134,7 @@ export default function Result() {
             <Icon name="plus" color={colors.text2} size={18} />
             <Text style={styles.addMissingText}>{tr("Add what I didn't spot", 'Pievienot, ko nepamanīju')}</Text>
           </Pressable>
+          {n > 0 && draft.source !== 'barcode' && <AiReport kind="food" />}
         </View>
       </ScrollView>
       <View style={[styles.footer, { paddingBottom: Math.max(insets.bottom, 12) + 24 }]}>

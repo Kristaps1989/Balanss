@@ -70,6 +70,8 @@ export interface MagicLinkResponse {
   ok: true;
   /** Only when the server runs with EMAIL_PROVIDER=console (dev/test). */
   devToken?: string;
+  /** The store review account: ask for its code, no mail was sent. */
+  codeLogin?: boolean;
 }
 /** POST /auth/magic-link/verify */
 export interface MagicLinkVerifyRequest {
@@ -169,6 +171,8 @@ export interface Me {
   preferences: FoodPreferences;
   /** When false no personal data is sent to the AI; tips and questions use built-in templates. Photo analysis stays available on request. */
   aiPersonalization: boolean;
+  /** Not asked yet whether their numbers may go to the AI: the app asks once. */
+  aiConsentNeeded?: boolean;
   care: CareStatus;
   personality: Personality | null;
   tonePreference: TonePreference;
@@ -216,6 +220,8 @@ export interface Tip {
 
 /** POST /tips/:id/report — "this tip doesn't fit / isn't appropriate". Stored for review, never shown again. */
 export type TipReportReason = 'not_relevant' | 'wrong_data' | 'inappropriate' | 'other';
+/** AI-written content that can be reported besides the daily tip. */
+export type AiReportKind = 'question' | 'summary' | 'recipe' | 'trends' | 'leisure' | 'food';
 export interface TipReportRequest {
   reason: TipReportReason;
 }
@@ -441,7 +447,11 @@ export interface SleepWindow {
   basedOnNights: number;
 }
 
-export type WorkoutType = 'walk' | 'nordic_walk' | 'run' | 'bike' | 'yoga' | 'strength' | 'swim' | 'other';
+/** `intimate` is shown as "Private activity" everywhere; it is never sent to the AI. */
+export type WorkoutType =
+  | 'walk' | 'nordic_walk' | 'hike' | 'run' | 'bike' | 'swim' | 'strength' | 'aerobics' | 'yoga' | 'dance'
+  | 'ball' | 'racket' | 'ski' | 'xc_ski' | 'skate' | 'garden' | 'housework' | 'intimate' | 'other';
+export type Effort = 'light' | 'moderate' | 'hard';
 
 export interface HrZones {
   /** Minutes in zones 1..5. */
@@ -459,6 +469,11 @@ export interface Workout {
   zones: HrZones | null;
   device: string | null;
   source: HealthSource;
+  /** Manual entries: the day they were entered for. */
+  date?: string | null;
+  distanceM?: number | null;
+  /** Manual entries: false when the watch or phone has it in the day's active energy already. */
+  counted?: boolean;
 }
 
 /** POST /health/sync — idempotent upsert of the last N days. */
@@ -467,7 +482,7 @@ export interface HealthSyncRequest {
   devices: string[];
   days: { date: string; steps: number; activeKcal: number; restingHr: number | null; hrvMs: number | null }[];
   nights: Omit<SleepNight, 'score' | 'source'>[];
-  workouts: (Omit<Workout, 'id' | 'source' | 'name'> & { externalId: string })[];
+  workouts: (Omit<Workout, 'id' | 'source' | 'name' | 'date' | 'distanceM' | 'counted'> & { externalId: string })[];
   weights?: { date: string; kg: number }[];
 }
 export interface HealthSyncResponse {
@@ -482,13 +497,24 @@ export interface CreateActivityRequest {
   type: WorkoutType;
   startedAt: string;
   durationMin: number;
+  /** The day it belongs to; worked out from `startedAt` when missing (apps before 0.7). */
+  date?: string;
+  effort?: Effort;
+  distanceM?: number | null;
+  /** Own name, for `other` only. */
+  name?: string;
+  /** Adds to the day's active energy. When missing the server decides (see countedByDevice). */
+  counted?: boolean;
+  /** Explicit consent, required for `intimate`. */
+  consent?: boolean;
+  /** Only when the user knows better; otherwise estimated (shared/activity.ts). */
   kcal?: number | null;
 }
 
 /** GET /health/movement?days=7&date=YYYY-MM-DD */
 export interface MovementOverview {
-  /** `activeKcalTarget`: how much active energy the day's plan counts on. */
-  today: { steps: Progress; activeKcal: number; activeKcalTarget: number };
+  /** `activeKcalTarget`: how much active energy the day's plan counts on. `manualKcal`: the part of `activeKcal` from activities entered by hand. */
+  today: { steps: Progress; activeKcal: number; manualKcal?: number; activeKcalTarget: number };
   days: { date: string; steps: number }[];
   restingHr: { today: number | null; series: (number | null)[] };
   hrv: { today: number | null; series: (number | null)[] };
@@ -570,6 +596,7 @@ export interface ApiErrorBody {
  * POST   /auth/apple                  AppleAuthRequest        → AuthTokens
  * POST   /auth/magic-link             MagicLinkRequest        → MagicLinkResponse
  * POST   /auth/magic-link/verify      MagicLinkVerifyRequest  → AuthTokens
+ * POST   /auth/code                   { email, code }         → AuthTokens   (store review account only)
  * POST   /auth/refresh                RefreshRequest          → AuthTokens
  * POST   /auth/logout                 RefreshRequest          → { ok: true }
  *
@@ -609,11 +636,13 @@ export interface ApiErrorBody {
  * GET    /health/movement?days&date                           → MovementOverview
  * GET    /health/sleep?date                                   → SleepOverview
  * POST   /activities                  CreateActivityRequest   → Workout
+ * DELETE /activities/:id              (manual entries only)   → { ok: true }
  *
  * GET    /tips/today?date                                     → Tip
  * POST   /tips/next?date                                      → Tip
  * POST   /tips/:id/accept                                     → Tip
  * POST   /tips/:id/report             TipReportRequest        → { ok: true }   (hides the tip, next one is generated)
+ * POST   /ai-reports                  { kind, reason }        → { ok: true }   (any other AI content)
  * GET    /insights/weekly?date        (Pro; 402 pro_required) → WeeklySummary
  * GET    /recipes?date                (Pro; 402 pro_required) → RecipesResponse
  *
