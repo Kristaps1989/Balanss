@@ -17,8 +17,9 @@ test('pantry: "Kas ir mājās?" makes the food tip use only what is at home', as
 
   // Reach a food tip (the chip shows only on protein / fibre / meals tips).
   for (let i = 0; i < 6 && !(await page.getByTestId('tip-pantry').isVisible()); i++) {
+    const now = await page.getByTestId('tip-body').innerText();
     await card.getByRole('button', { name: 'Cits ieteikums' }).click();
-    await expect(card.getByRole('button', { name: 'Cits ieteikums' })).toBeEnabled();
+    await expect(page.getByTestId('tip-body')).not.toHaveText(now);
   }
   await page.getByTestId('tip-pantry').click();
 
