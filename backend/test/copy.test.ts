@@ -81,6 +81,12 @@ describe('tips', () => {
       expect(await row(t.id)).toMatchObject({ accepted: true, dismissed: false });
       expect((await today()).id).toBe(next.id);
     });
+    it('never says the targets are met when they are not, whatever was dismissed', async () => {
+      for (let i = 0; i < 9; i++) {
+        const t = (await call({ method: 'POST', url: `/v1/tips/next?date=${SUNDAY}` })).json() as Tip;
+        expect(t.body).not.toMatch(/mērķi ir izpildīti/);
+      }
+    });
     it('water drunk does not touch a tip about something else', async () => {
       const t = await showing('protein');
       await water(500);

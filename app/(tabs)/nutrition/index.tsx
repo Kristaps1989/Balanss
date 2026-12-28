@@ -91,7 +91,7 @@ export default function FoodLog() {
       testID="recipe-offer"
       kicker={tr('Recipes for your goal', 'Receptes tavam mērķim')}
       title={
-        toGo >= 10
+        toGo >= 10 && protein.value >= 1
           ? tr(`${Math.round(protein.value)} g protein so far. What to cook for the other ${toGo} g?`, `Olbaltumvielas ${Math.round(protein.value)} g jau ir. Ko pagatavot atlikušajiem ${toGo} g?`)
           : tr('What to cook next?', 'Ko pagatavot tālāk?')
       }

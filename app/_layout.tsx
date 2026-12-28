@@ -34,8 +34,8 @@ export default function RootLayout() {
         {theme && lang && (
           <View key={`${theme}-${lang}`} style={{ flex: 1, backgroundColor: colors.bg }}>
             <StatusBar style={theme === 'dark' ? 'light' : 'dark'} />
-            {/* The phone's own buttons follow the app's theme, not the phone's. */}
-            <NavigationBar style={theme} />
+            {/* The phone's own buttons follow the app's theme, not the phone's; "light" means light buttons. */}
+            <NavigationBar style={theme === 'dark' ? 'light' : 'dark'} />
             {fontsLoaded || fontError ? <Gate /> : null}
             <ConfirmHost />
             <ToastHost />
