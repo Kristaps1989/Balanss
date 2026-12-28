@@ -119,6 +119,11 @@ Right-click the service → **Attach volume** → mount path `/data`.
 **Settings → Deploy → Regions**: an EU region, e.g. *EU West (Amsterdam)*. Use the same region for Postgres.
 
 ### 6. Deploy and check
+> **After a failed CI run on main** Railway shows "Skipped - CI check suite failed". Railway looks only at the
+> newest commit's files, so a fix outside `backend/**` and `shared/**` (a test, for example) ends in "No deployment
+> needed" and the skipped changes stay offline. Deploy the newest commit by hand in the dashboard, or merge a
+> change under one of those folders.
+
 Apply the changes (**Deploy**). Watch **Deployments → Build Logs / Deploy Logs**. A good start ends with:
 
 ```
