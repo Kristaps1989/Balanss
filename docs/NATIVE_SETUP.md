@@ -103,3 +103,5 @@ The app uses the Balanss user ID as the RevenueCat app user ID, so webhooks map 
 2. Create `android/keystore.properties` with `storeFile`, `storePassword`, `keyAlias`, `keyPassword`.
 3. Build from Android Studio (*Build → Generate Signed App Bundle / APK*), or run `cd android && ./gradlew bundleRelease` / `assembleRelease`.
 4. Bump `versionCode` in `android/app/build.gradle` for every Play upload.
+5. Release builds are shrunk and optimized by R8 (`android/gradle.properties`, keep rules in `android/app/proguard-rules.pro`). Code that is only reached by reflection can be removed by mistake, and that shows only at run time, so try the release build itself before publishing. For the emulator, build it with `-PreactNativeArchitectures=x86_64`.
+6. Keep `android/app/build/outputs/mapping/release/mapping.txt` of every published version: it turns crash reports back into readable names (an `.aab` carries it to Play by itself).

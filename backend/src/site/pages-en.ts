@@ -102,7 +102,7 @@ ${table(
 <p>You have the right to lodge a complaint with the Data State Inspectorate of Latvia (Datu valsts inspekcija, <a href="https://www.dvi.gov.lv">www.dvi.gov.lv</a>) or with the supervisory authority of your own country.</p>
 
 <h2>9. Children</h2>
-<p>ZestWell is intended for people aged 16 and over. Weight-loss goals are not available to people under 18.</p>
+<p>ZestWell is only for people aged 18 and over. We do not knowingly keep data of anyone younger; if you know of such an account, write to ${mail} and we will delete it.</p>
 
 <h2>10. Security</h2>
 <p>Connections are encrypted (HTTPS). We store sign-in tokens in hashed form, photos are accessible only through a short-lived signed link, and access to the servers is restricted.</p>
@@ -126,7 +126,7 @@ ${prevails('/noteikumi')}
 
 <h2>2. Account</h2>
 <ul>
-<li>The app may be used by people aged 16 and over.</li>
+<li>The app may be used only by people aged 18 and over.</li>
 <li>One account is intended for one person. Take care of access to your e-mail and your Google or Apple account.</li>
 <li>You can delete the account at any time: see <a href="/delete-account">Delete account</a>.</li>
 </ul>

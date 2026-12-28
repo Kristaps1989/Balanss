@@ -104,7 +104,7 @@ The rules:
   - weight is falling by more than 1 kg a week over at least 14 days;
   - BMI is below 18,5;
   - an older goal weight is below a healthy weight;
-  - the user is under 18 with a weight-loss goal.
+  - the user is under 18 with a weight-loss goal (only possible for accounts from before 0.7, when the app became 18+; the app no longer opens for them, see `AdultsOnly`).
 
   While it is on:
   - all deficit and weight-loss content disappears;

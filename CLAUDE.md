@@ -3,6 +3,7 @@
 ## What we are building
 A daily health companion app called **ZestWell**. The earlier working title (Balanss) must not appear anywhere a user can see it: app, website, e-mails, push, exports. Only technical IDs still carry it, on purpose: Android package `lv.balanss.app`, URL scheme `balanss`, the GitHub repository, the Railway service/project and the database role. Changing them would make a new app on devices and break magic links. It combines nutrition (photo-based food logging: kcal, protein, carbs, fat, fibre, water), movement, heart rate and sleep (read from Health Connect on Android and Apple Health on iOS) in one daily view.
 **Differentiator:** a short Big Five personality test at onboarding. Every tip, reminder and weekly question is delivered in a tone that fits the user's personality. Same data, different delivery.
+The app is **18+** (`MIN_AGE` in `shared/safety.ts`; stated at sign-in, in the profile and in the terms). An older account with a lower age sees only `AdultsOnly` (export, delete, sign out).
 Target user: an ordinary adult who finds classic calorie apps too complex. Principle: simple, visual, every action in max 2 taps.
 
 ## Source of truth for UI
@@ -31,7 +32,7 @@ Bottom tab bar: Today · Food · (+) · Move · Sleep (Latvian: Šodiena · Uztu
 - **App:** React Native + TypeScript on Expo SDK (`expo-router`), **built natively in Android Studio**. We do **not** use Expo Go and do not depend on EAS cloud builds. Android first, iOS later from the same code (`npx expo prebuild --platform ios` + Xcode).
 - **Native project:** generate `android/` once with `npx expo prebuild --platform android` and **commit it**. From then on, treat `android/` as the source of truth: native changes (permissions, Gradle, Health Connect setup) go directly in `android/`. Never run `expo prebuild --clean`, because it would overwrite them.
 - **Dev loop:** `npx expo start` (Metro) + Run ▶ in Android Studio, or `npx expo run:android`. For a USB phone, run `adb reverse tcp:8081 tcp:8081`.
-- **Release/test builds:** Android Studio → Build → Generate Signed App Bundle/APK (or `cd android && ./gradlew assembleRelease`). Keep the upload keystore out of git.
+- **Release/test builds:** Android Studio → Build → Generate Signed App Bundle/APK (or `cd android && ./gradlew assembleRelease`). Keep the upload keystore out of git. Release builds are shrunk by R8 (keep rules: `android/app/proguard-rules.pro`); its problems show only at run time, so after adding a native library try a release build in the emulator (`docs/NATIVE_SETUP.md`), not only a debug one.
 - **Backend:** Node/TypeScript API on **Railway** + Railway Postgres. The app reads `EXPO_PUBLIC_API_URL` (use the Railway URL; `http://10.0.2.2:PORT` only for a local backend on the emulator).
 - **Railway infra as code:** `.railway/railway.ts` (services, Postgres, variable references, volume, domain, region) is applied by `.github/workflows/railway.yml` on merge to main. Change infrastructure there, not only in the dashboard; secrets stay in Railway via `preserve()`. See `docs/RAILWAY.md`.
 - **Health data:** `react-native-health-connect` (Android). `minSdkVersion` ≥ 26; declare Health Connect read permissions and the permissions-rationale activity in `AndroidManifest.xml`. Later `react-native-health` (iOS HealthKit).

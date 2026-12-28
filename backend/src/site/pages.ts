@@ -307,7 +307,7 @@ ${table(
 <p>Tev ir tiesības iesniegt sūdzību Datu valsts inspekcijā (<a href="https://www.dvi.gov.lv">www.dvi.gov.lv</a>) vai savas valsts uzraudzības iestādē.</p>
 
 <h2>9. Bērni</h2>
-<p>ZestWell ir paredzēts personām no 16 gadu vecuma. Svara samazināšanas mērķi nav pieejami personām līdz 18 gadiem.</p>
+<p>ZestWell ir paredzēts tikai personām no 18 gadu vecuma. Jaunāku personu datus apzināti neglabājam; ja zini par šādu kontu, raksti uz ${mail}, un mēs to dzēsīsim.</p>
 
 <h2>10. Drošība</h2>
 <p>Savienojumi ir šifrēti (HTTPS). Pieslēgšanās marķierus glabājam jauktā veidā, foto pieejami tikai ar īslaicīgu parakstītu saiti, un piekļuve serveriem ir ierobežota.</p>
@@ -330,7 +330,7 @@ function terms(): string {
 
 <h2>2. Konts</h2>
 <ul>
-<li>Lietotni drīkst lietot personas no 16 gadu vecuma.</li>
+<li>Lietotni drīkst lietot tikai personas no 18 gadu vecuma.</li>
 <li>Viens konts ir paredzēts vienai personai. Rūpējies par piekļuvi savam e-pastam un Google vai Apple kontam.</li>
 <li>Kontu vari dzēst jebkurā brīdī: skatīt <a href="/dzest-kontu">Konta dzēšana</a>.</li>
 </ul>

@@ -52,6 +52,9 @@ describe('profile and targets', () => {
     const res = await call({ method: 'PUT', url: '/v1/me/profile', payload: { age: 5 } });
     expect(res.statusCode).toBe(400);
     expect(res.json().error.code).toBe('validation_error');
+    // Adults only.
+    expect((await call({ method: 'PUT', url: '/v1/me/profile', payload: { age: 17 } })).statusCode).toBe(400);
+    expect((await call({ method: 'PUT', url: '/v1/me/profile', payload: { age: 18 } })).statusCode).toBe(200);
     const extra = await call({ method: 'PUT', url: '/v1/me/profile', payload: { admin: true } });
     expect(extra.statusCode).toBe(400);
   });

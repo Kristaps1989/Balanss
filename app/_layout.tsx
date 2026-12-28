@@ -15,8 +15,10 @@ import { useAppServices } from '@/lib/services';
 import { useActiveLang } from '@/lib/i18n';
 import { useSession } from '@/lib/session';
 import { useActiveTheme } from '@/lib/theme';
+import { AdultsOnly } from '@/screens/AdultsOnly';
 import { AiConsent } from '@/screens/AiConsent';
 import { appFonts, colors } from '@/theme';
+import { MIN_AGE } from '@shared/safety';
 
 SplashScreen.preventAutoHideAsync().catch(() => undefined);
 
@@ -54,7 +56,9 @@ function Gate() {
   const me = useMe(signedIn);
   const ready = session !== 'loading' && (!signedIn || !me.isPending);
   const onboarded = signedIn && !!me.data?.onboardingDone;
-  useAppServices(onboarded);
+  const minor = onboarded && me.data!.profile.age < MIN_AGE;
+  // Nothing is read from the phone for an account that may not use the app.
+  useAppServices(onboarded && !minor);
 
   useEffect(() => {
     if (ready) SplashScreen.hideAsync().catch(() => undefined);
@@ -62,6 +66,7 @@ function Gate() {
 
   if (!ready) return null;
   if (signedIn && me.isError && !me.data) return <ErrorState onRetry={() => me.refetch()} />;
+  if (minor) return <AdultsOnly />;
 
   return (
     <>

@@ -2,7 +2,7 @@ import { eq } from 'drizzle-orm';
 import { afterAll, beforeAll, beforeEach, describe, expect, it } from 'vitest';
 
 import type { HealthSyncRequest, MovementOverview, SleepOverview } from '../../shared/api';
-import { healthDays, sleepNights, workouts } from '../src/db/schema';
+import { healthDays, sleepNights, users, workouts } from '../src/db/schema';
 import { ILZE_EMAIL, seedIlze } from '../src/seed-data';
 import { authed, db, loginByEmail, makeApp, resetDb, type TestContext } from './helpers';
 
@@ -150,7 +150,9 @@ describe('activities entered by hand', () => {
     expect((await who({ method: 'POST', url: '/v1/activities', payload: { ...base, type: 'other', name: 'Sniega šķūrēšana' } })).json().name).toBe('Sniega šķūrēšana');
     expect((await who({ method: 'POST', url: '/v1/activities', payload: { ...base, type: 'intimate' } })).json().error.code).toBe('consent_required');
     expect((await who({ method: 'POST', url: '/v1/activities', payload: { ...base, type: 'intimate', consent: true } })).json()).toMatchObject({ name: 'Privāta aktivitāte' });
-    await who({ method: 'PUT', url: '/v1/me/profile', payload: { age: 16 } });
+    // An account from when the app was 16+.
+    const me = (await who({ method: 'GET', url: '/v1/me' })).json();
+    await db.update(users).set({ profile: { ...me.profile, age: 16 } }).where(eq(users.email, me.email));
     expect((await who({ method: 'POST', url: '/v1/activities', payload: { ...base, type: 'intimate', consent: true } })).statusCode).toBe(400);
   });
 });

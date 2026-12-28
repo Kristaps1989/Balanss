@@ -135,7 +135,7 @@ describe('safety floors', () => {
     const thin = await call({ method: 'PUT', url: '/v1/me/profile', payload: { weightKg: 50, goals: ['weight'], weightDirection: 'down', goalWeightKg: 48 } });
     expect(thin.json().error.code).toBe('weight_loss_not_allowed');
     const minor = await call({ method: 'PUT', url: '/v1/me/profile', payload: { age: 16, goals: ['weight'], weightDirection: 'down', goalWeightKg: 66 } });
-    expect(minor.json().error.code).toBe('weight_loss_not_allowed');
+    expect(minor.json().error.code).toBe('validation_error');
     // Gaining or other goals stay available.
     expect((await call({ method: 'PUT', url: '/v1/me/profile', payload: { weightKg: 50, goals: ['weight'], weightDirection: 'up', goalWeightKg: 54 } })).statusCode).toBe(200);
     // Editing unrelated fields never trips the goal checks.

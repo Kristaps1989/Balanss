@@ -146,8 +146,8 @@ export default function Login() {
         {tr('and the', 'un')}{' '}
         <Text style={styles.legalLink} onPress={() => Linking.openURL(privacyUrl())} accessibilityRole="link">
           {tr('privacy policy', 'privātuma politikai')}
-        </Text>
-        .
+        </Text>{' '}
+        {tr('and confirm that you are 18 or over.', 'un apliecini, ka tev ir vismaz 18 gadu.')}
       </Text>
     </Screen>
   );

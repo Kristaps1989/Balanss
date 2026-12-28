@@ -11,4 +11,8 @@
 -keep class com.swmansion.reanimated.** { *; }
 -keep class com.facebook.react.turbomodule.** { *; }
 
+# Readable crash reports: line numbers stay, mapping.txt (app/build/outputs/mapping/release) gives the names back.
+-keepattributes SourceFile,LineNumberTable
+-renamesourcefileattribute SourceFile
+
 # Add any project specific keep options here:

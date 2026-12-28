@@ -1,5 +1,7 @@
 import { z } from 'zod';
 
+import { MIN_AGE } from '../../../shared/safety';
+
 /** Request schemas mirroring shared/api.ts. */
 
 export const DateStr = z
@@ -41,7 +43,7 @@ export const ToneStyle = z.enum(['plan', 'novelty', 'gentle', 'neutral']);
 export const ProfilePatch = z
   .object({
     firstName: z.string().trim().max(60),
-    age: z.number().int().min(16).max(120),
+    age: z.number().int().min(MIN_AGE).max(120),
     heightCm: z.number().min(100).max(250),
     weightKg: z.number().min(30).max(350),
     sex: z.enum(['f', 'm', 'x']),

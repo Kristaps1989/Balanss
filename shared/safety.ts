@@ -26,9 +26,12 @@ export function minGoalWeight(heightCm: number): number {
   return Math.ceil(MIN_BMI * m * m);
 }
 
+/** The app is for adults: the lowest age a profile can have. Older accounts may still hold less. */
+export const MIN_AGE = 18;
+
 /** Weight loss is not offered to under-18s or people already at/below BMI 18,5. */
 export function weightLossAllowed(p: Pick<Profile, 'age' | 'weightKg' | 'heightCm'>): boolean {
-  return p.age >= 18 && bmi(p.weightKg, p.heightCm) > MIN_BMI;
+  return p.age >= MIN_AGE && bmi(p.weightKg, p.heightCm) > MIN_BMI;
 }
 
 export interface CareInput {
@@ -68,7 +71,7 @@ export function careStatus(input: CareInput): CareStatus {
   if (bmi(p.weightKg, p.heightCm) < MIN_BMI) reasons.push('underweight');
   const losing = p.goals.includes('weight') && p.weightDirection === 'down';
   if (losing && p.goalWeightKg !== null && p.goalWeightKg < minGoalWeight(p.heightCm)) reasons.push('low_goal');
-  if (losing && p.age < 18) reasons.push('minor_weight_loss');
+  if (losing && p.age < MIN_AGE) reasons.push('minor_weight_loss');
 
   return { active: reasons.length > 0, reasons };
 }
