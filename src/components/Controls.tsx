@@ -60,7 +60,7 @@ export function PillChoice<T extends string>({
   onChange: (v: T) => void;
 }) {
   return (
-    <View style={{ flexDirection: 'row', gap: 8 }} accessibilityRole="radiogroup">
+    <View style={{ flexDirection: 'row', flexWrap: 'wrap', gap: 8 }} accessibilityRole="radiogroup">
       {options.map((o) => {
         const on = o.value === value;
         return (
@@ -208,8 +208,9 @@ const styles = themed(() => StyleSheet.create({
   stepperValue: { fontFamily: fonts.number, fontSize: 30, lineHeight: 34, color: colors.ink },
   stepperUnit: { fontFamily: fonts.body, fontSize: 12, lineHeight: 16, height: 16, color: colors.caption },
   round: { width: hit, height: hit, borderRadius: hit / 2, alignItems: 'center', justifyContent: 'center' },
-  pill: { flex: 1, height: 52, borderRadius: 26, borderWidth: 1, alignItems: 'center', justifyContent: 'center' },
-  pillText: { fontFamily: fonts.bodySemi, fontSize: 15 },
+  // As wide as its text at least, then sharing the row; with long labels or large type the row wraps.
+  pill: { flexGrow: 1, minHeight: 52, borderRadius: 26, borderWidth: 1, paddingHorizontal: 16, paddingVertical: 8, alignItems: 'center', justifyContent: 'center' },
+  pillText: { fontFamily: fonts.bodySemi, fontSize: 15, textAlign: 'center' },
   chip: { minHeight: 44, borderRadius: 22, borderWidth: 1, paddingHorizontal: 16, alignItems: 'center', justifyContent: 'center' },
   multiChip: { flexDirection: 'row', gap: 6, paddingLeft: 12 },
   seg: { flexDirection: 'row', backgroundColor: colors.chip, borderRadius: 22, padding: 4, gap: 4 },

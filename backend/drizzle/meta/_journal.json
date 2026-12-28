@@ -57,6 +57,13 @@
       "when": 1798416871744,
       "tag": "0007_ai_consent",
       "breakpoints": true
+    },
+    {
+      "idx": 8,
+      "version": "7",
+      "when": 1798464141624,
+      "tag": "0008_tip_basis",
+      "breakpoints": true
     }
   ]
 }

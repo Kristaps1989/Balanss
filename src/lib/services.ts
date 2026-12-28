@@ -52,7 +52,7 @@ export async function syncHealth(qc: QueryClient, profile: SyncProfile, force = 
   running = (via === 'phone' ? phoneSteps.sync(profile) : health.sync(14, profile))
     .then(async (ok) => {
       lastError = null;
-      if (ok) await qc.invalidateQueries({ predicate: (q) => ['day', 'movement', 'sleep', 'me'].includes(String(q.queryKey[0])) });
+      if (ok) await qc.invalidateQueries({ predicate: (q) => ['day', 'movement', 'sleep', 'me', 'tip'].includes(String(q.queryKey[0])) });
       return ok;
     })
     .catch((err: unknown) => {

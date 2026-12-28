@@ -77,7 +77,7 @@ function HomeContent({ date, me, day, refreshing, onRefresh }: { date: string; m
 
       <TodayCard day={day} focus={focus} />
 
-      <TipCard date={date} tip={tip.data} pending={tip.isPending} tone={me.tone} />
+      <TipCard date={date} tip={tip.data} pending={tip.isPending} updating={tip.isFetching} tone={me.tone} />
 
       <RowsCard date={date} day={day} focus={focus} />
 
@@ -139,7 +139,7 @@ function TodayCard({ day, focus }: { day: Day; focus: TipFocus | null }) {
           </View>
         )}
       </Pressable>
-      {/* Fibre and calcium live on Uzturs; the day view keeps the three macros. */}
+      {/* Fibre and calcium live on Uzturs; the day view keeps the three macros, which open it. */}
       <View style={styles.macros}>
         <Macro label={tr('Protein', 'Olbaltumvielas')} short={tr('Protein', 'Olbaltumv.')} p={n.proteinG} color={colors.protein} track={colors.proteinTrack} focused={focus === 'protein'} />
         <Macro label={tr('Carbs', 'Ogļhidrāti')} p={n.carbsG} color={colors.carbs} track={colors.carbsTrack} />
@@ -152,7 +152,13 @@ function TodayCard({ day, focus }: { day: Day; focus: TipFocus | null }) {
 function Macro({ label, short, p, color, track, focused }: { label: string; short?: string; p: Progress; color: string; track: string; focused?: boolean }) {
   const value = `${formatNumber(Math.round(p.value))} / ${formatNumber(p.target)} g`;
   return (
-    <View style={styles.macro} accessible accessibilityLabel={`${label}: ${value}${focused ? tr(", today's focus", ', šodienas fokuss') : ''}`}>
+    <Pressable
+      onPress={() => router.navigate({ pathname: '/nutrition', params: { today: String(Date.now()) } })}
+      accessibilityRole="link"
+      accessibilityLabel={`${label}: ${value}${focused ? tr(", today's focus", ', šodienas fokuss') : ''}`}
+      accessibilityHint={tr('Opens Food', 'Atver Uzturu')}
+      hitSlop={{ top: 8, bottom: 8, left: 8, right: 8 }}
+      style={({ pressed }) => [styles.macro, pressed && { opacity: 0.7 }]}>
       <Text style={[styles.macroLabel, focused && styles.macroLabelFocus]} numberOfLines={1}>
         {short ?? label}
       </Text>
@@ -160,13 +166,13 @@ function Macro({ label, short, p, color, track, focused }: { label: string; shor
         {value}
       </Text>
       <ProgressBar progress={p.value / p.target} color={color} trackColor={track} height={3} />
-    </View>
+    </Pressable>
   );
 }
 
 // ---------------------------------------------------------------- focus tip
 
-function TipCard({ date, tip, pending, tone }: { date: string; tip: Tip | null | undefined; pending: boolean; tone: ToneStyle }) {
+function TipCard({ date, tip, pending, updating, tone }: { date: string; tip: Tip | null | undefined; pending: boolean; updating: boolean; tone: ToneStyle }) {
   const qc = useQueryClient();
   const water = useAddWater(date);
   const setTip = (t: Tip) => {
@@ -187,15 +193,14 @@ function TipCard({ date, tip, pending, tone }: { date: string; tip: Tip | null |
   if (!tip) return null;
   const t = tip;
   const [before, after] = t.highlight && t.body.includes(t.highlight) ? t.body.split(t.highlight, 2) : [t.body, undefined];
+  const drunk = t.angle === 'water' && (water.isPending || (water.isSuccess && updating));
   // One action per tip: the water tip logs the glass it suggests; the rest are a "yes, I'll try".
   const action =
     t.angle === 'water'
       ? {
           label: tr(`Add ${GLASS_ML} ml`, `Pievienot ${GLASS_ML} ml`),
-          run: () => {
-            water.mutate(GLASS_ML);
-            accept.mutate(t.id);
-          },
+          // Logging the glass is what completes the tip: the server then moves the focus on.
+          run: () => water.mutate(GLASS_ML),
         }
       : { label: tr("OK, I'll try it", 'Labi, pamēģināšu'), run: () => accept.mutate(t.id) };
   return (
@@ -211,7 +216,12 @@ function TipCard({ date, tip, pending, tone }: { date: string; tip: Tip | null |
         )}
       </Text>
       <View style={styles.tipActions}>
-        {t.accepted ? (
+        {drunk ? (
+          <View style={styles.accepted} accessibilityLiveRegion="polite">
+            <Icon name="check" color={colors.onLime} size={18} strokeWidth={2.4} />
+            <Text style={styles.acceptedText}>{tr('Done! Finding the next focus…', 'Izdarīts! Meklēju nākamo fokusu…')}</Text>
+          </View>
+        ) : t.accepted ? (
           <View style={styles.accepted}>
             <Icon name="check" color={colors.onLime} size={18} strokeWidth={2.4} />
             <Text style={styles.acceptedText}>{tr('Accepted', 'Pieņemts')}</Text>

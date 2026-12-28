@@ -1,6 +1,7 @@
+import { useSegments } from 'expo-router';
 import type { ReactNode } from 'react';
 import { RefreshControl, ScrollView, StyleSheet, View, type StyleProp, type ViewStyle } from 'react-native';
-import { SafeAreaView } from 'react-native-safe-area-context';
+import { SafeAreaView, useSafeAreaInsets } from 'react-native-safe-area-context';
 
 import { colors, space, themed } from '@/theme';
 
@@ -22,10 +23,14 @@ export function Screen({
   contentStyle?: StyleProp<ViewStyle>;
   testID?: string;
 }) {
+  const insets = useSafeAreaInsets();
+  const inTabs = (useSegments() as string[])[0] === '(tabs)';
+  // The tab bar and a footer keep clear of the system buttons themselves; otherwise the last lines must.
+  const bottom = inTabs || footer ? 0 : insets.bottom;
   return (
     <SafeAreaView style={styles.screen} edges={['top']} testID={testID}>
       <ScrollView
-        contentContainerStyle={[styles.content, { gap }, contentStyle]}
+        contentContainerStyle={[styles.content, { gap, paddingBottom: 28 + bottom }, contentStyle]}
         showsVerticalScrollIndicator={false}
         keyboardShouldPersistTaps="handled"
         refreshControl={onRefresh ? <RefreshControl refreshing={!!refreshing} onRefresh={onRefresh} tintColor={colors.accent} /> : undefined}>

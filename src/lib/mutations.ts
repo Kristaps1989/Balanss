@@ -27,6 +27,8 @@ export function useAddWater(date: string) {
     },
     onSuccess: (res, ml) => {
       if (ml > 0) confirmLogged();
+      // A focus tip about water is done now; the server answers with the next one (or the same, if it is about something else).
+      qc.invalidateQueries({ queryKey: keys.tip(date) });
       const cur = qc.getQueryData<Day>(keys.day(date));
       if (cur) {
         qc.setQueryData<Day>(keys.day(date), {

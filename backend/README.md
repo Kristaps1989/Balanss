@@ -105,6 +105,7 @@ npm test
 | `STORAGE_DIR` | `./storage` (`/data/storage` in Docker) | Meal photos. Mount a Railway volume at `/data`. |
 | `EXPO_ACCESS_TOKEN` | – | Optional Expo push access token (if push security is enabled for the Expo project). |
 | `REVENUECAT_WEBHOOK_SECRET` | – | The webhook must send `Authorization: Bearer <secret>`; without it the webhook answers 401. |
+| `LISTINGS` | `on` with a real AI provider, else `off` | Read cinema and event listings from the cinemas' and ticket sellers' sites (`src/listings/`). |
 | `SCHEDULER` | `on` | `off` disables the in-process push scheduler (e.g. on extra replicas). |
 | `RATE_LIMIT_MAX` | `300` | Requests per minute per IP, all routes. |
 | `AUTH_RATE_LIMIT_MAX` | `20` | Requests per minute per IP on `/v1/auth/*`. |

@@ -1,4 +1,4 @@
-import { router } from 'expo-router';
+import { router, useLocalSearchParams } from 'expo-router';
 import { useState } from 'react';
 import { Image, Pressable, StyleSheet, Text, View } from 'react-native';
 
@@ -33,6 +33,13 @@ const TILE: Record<MealType, { bg: string; ink: string }> = themed(() => ({
 export default function FoodLog() {
   const today = useToday();
   const [date, setDate] = useState(today);
+  // Opened from today's numbers on Šodiena: show today, even if an earlier day was left open here.
+  const { today: opened } = useLocalSearchParams<{ today?: string }>();
+  const [seen, setSeen] = useState(opened);
+  if (opened !== seen) {
+    setSeen(opened);
+    setDate(today);
+  }
   const me = useMe();
   const day = useDay(date);
   const isToday = date === today;

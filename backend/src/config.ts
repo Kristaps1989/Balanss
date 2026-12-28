@@ -26,6 +26,8 @@ export interface Config {
   anthropicApiKey: string | null;
   revenuecatWebhookSecret: string | null;
   scheduler: boolean;
+  /** Read live cinema and event listings. Off by default without a real AI provider (tests, local development). */
+  listings: boolean;
   rateLimitMax: number;
   authRateLimitMax: number;
   freeAnalysesPerDay: number;
@@ -91,6 +93,7 @@ export function loadConfig(env: NodeJS.ProcessEnv = process.env, overrides: Part
     aiModel: env.AI_MODEL || 'claude-opus-5-5',
     anthropicApiKey,
     revenuecatWebhookSecret: env.REVENUECAT_WEBHOOK_SECRET || null,
+    listings: env.LISTINGS ? env.LISTINGS !== 'off' : aiProvider === 'anthropic',
     scheduler: (env.SCHEDULER ?? 'on') !== 'off',
     rateLimitMax: Number(env.RATE_LIMIT_MAX ?? 300),
     authRateLimitMax: Number(env.AUTH_RATE_LIMIT_MAX ?? 20),

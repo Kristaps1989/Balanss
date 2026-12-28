@@ -40,8 +40,35 @@ test('home shows the seeded sample day', async ({ page }) => {
   await expect.poll(async () => page.getByTestId('tip-card').innerText()).not.toBe(before);
   // One action per tip ("+250 ml" on a water tip, else "Labi, pamēģināšu"), and the tone it is written in.
   await expect(page.getByTestId('tip-tone')).toHaveText(/^Tavā stilā: /);
-  await page.getByTestId('tip-card').getByRole('button', { name: /^(Labi, pamēģināšu|Pievienot 250 ml)$/ }).click();
+  const card = page.getByTestId('tip-card');
+  const glass = card.getByRole('button', { name: 'Pievienot 250 ml' });
+  const tryIt = card.getByRole('button', { name: 'Labi, pamēģināšu' });
+  const other = card.getByRole('button', { name: 'Cits ieteikums' });
+  const body = page.getByTestId('tip-body');
+  for (let i = 0; i < 8 && !(await glass.isVisible()); i++) {
+    const now = await body.innerText();
+    await other.click();
+    await expect(body).not.toHaveText(now);
+  }
+
+  // The glass a water tip suggests is logged, and the focus moves on to something else by itself.
+  const waterTip = await body.innerText();
+  await glass.click();
+  await expect(page.getByTestId('water-total')).toContainText('1,7 l');
+  await expect(body).not.toHaveText(waterTip);
+  await expect(glass).toBeHidden();
+
+  // Any other tip is accepted, and stays until it is done.
+  await tryIt.click();
   await expect(page.getByText('Pieņemts')).toBeVisible();
+
+  // The macros open Food on today, even when an earlier day was left open there.
+  await page.getByRole('tab', { name: 'Uzturs' }).click();
+  await page.getByRole('button', { name: 'Iepriekšējā diena' }).click();
+  await expect(page.getByTestId('day-label')).not.toHaveText('Šodien');
+  await page.getByRole('tab', { name: 'Šodiena' }).click();
+  await page.getByRole('link', { name: /^Olbaltumvielas: / }).click();
+  await expect(page.getByTestId('day-label')).toHaveText('Šodien');
 });
 
 test('log a meal from a photo with portion changes', async ({ page }) => {

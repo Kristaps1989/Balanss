@@ -717,7 +717,9 @@ export interface LeisureResponse {
   city: string;
   /** True when the items come from a live web search done now (or cached within 2 h). */
   live: boolean;
-  /** Short Latvian note, e.g. why nothing live was found. */
+  /** False when the items come straight from cinema and ticket listings, without AI. Missing = AI may have been used. */
+  ai?: boolean;
+  /** Short note in the user's language: what differs from what was asked, or why nothing live was found. */
   note: string | null;
   generatedAt: string;
 }

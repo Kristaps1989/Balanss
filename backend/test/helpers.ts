@@ -15,6 +15,7 @@ import { createDb, type Db } from '../src/db/client';
 import { runMigrations } from '../src/db/migrate';
 import * as schema from '../src/db/schema';
 import type { AppDeps } from '../src/deps';
+import { noListings, type Listings } from '../src/listings';
 import { unauthorized } from '../src/errors';
 import type { IdentityVerifier } from '../src/services/auth';
 import type { EmailSender, MagicLinkEmail } from '../src/services/email';
@@ -66,7 +67,7 @@ export interface TestContext {
   fetch: ReturnType<typeof vi.fn>;
 }
 
-export async function makeApp(overrides: { config?: Partial<Config>; ai?: AiService; now?: () => Date } = {}): Promise<TestContext> {
+export async function makeApp(overrides: { config?: Partial<Config>; ai?: AiService; listings?: Listings; now?: () => Date } = {}): Promise<TestContext> {
   const config = loadConfig(process.env, {
     emailProvider: 'console',
     aiProvider: 'fake',
@@ -88,6 +89,7 @@ export async function makeApp(overrides: { config?: Partial<Config>; ai?: AiServ
     ai: overrides.ai ?? fakeAi(),
     email,
     push,
+    listings: overrides.listings ?? noListings,
     verifyGoogle: stubVerifier,
     verifyApple: stubVerifier,
     fetch: fetchMock as unknown as typeof fetch,

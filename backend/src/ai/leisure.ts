@@ -1,16 +1,20 @@
-import type Anthropic from '@anthropic-ai/sdk';
+import Anthropic from '@anthropic-ai/sdk';
 import type { FastifyBaseLogger } from 'fastify';
 import { z } from 'zod';
 
 import type { EventWhen, LeisureItem, LeisureKind, MovieWhere } from '../../../shared/api';
 import { pick, type Lang } from '../../../shared/i18n';
 import { genresLabel } from '../../../shared/leisure';
+import { COUNTRIES, PLACES, type City } from '../listings/places';
 import { AiCallError, callStructured, FALLBACK_BETA, logAiFailure, type ClaudeClient } from './claude';
 
 /**
  * Free-time suggestions: films (cinema / Go3 / anywhere), books and local events.
  *
- * Live listings come from Claude's web search in two steps:
+ * Cinemas and events are first read from their own listings (src/listings); this search is the
+ * backup for what those do not cover, and the source for Go3, streaming and books.
+ *
+ * Claude's web search works in two steps:
  *   1. a search turn (web_search tool, approximate location = the user's city) that writes
  *      down what it found, with links and start times;
  *   2. a structured-output turn that turns those notes into items.
@@ -44,6 +48,8 @@ export interface LeisureQuery {
 export interface LeisureResult {
   items: LeisureItem[];
   live: boolean;
+  /** False when no AI was involved (src/listings). */
+  ai?: boolean;
   note: string | null;
 }
 
@@ -180,24 +186,60 @@ const EXTRACT_SYSTEM: Record<Lang, string> = {
 function searchTask(q: LeisureQuery): { task: string; allowedDomains: string[] | null } {
   // Prompt-internal: the genre(s) in English and as Latvian sites name them. Any of them will do.
   const g = `${genresLabel(q.kind, q.genres, 'en')} (${genresLabel(q.kind, q.genres, 'lv')})`;
-  const window = `between ${q.earliest.toISOString()} and ${q.windowEnd.toISOString()} (local date today: ${q.localDate}, Europe/Riga)`;
+  const country = countryOf(q.city);
+  const window = `between ${q.earliest.toISOString()} and ${q.windowEnd.toISOString()} (local date today: ${q.localDate}, ${country.timezone})`;
   if (q.kind === 'movie' && q.where === 'cinema')
-    return { task: `Find today's cinema screenings in ${q.city}, Latvia, genres (any of): ${g}. Only screenings that start ${window}. Up to 6, with cinema name, start time and the URL of that film's page on the cinema's site (with showtimes/tickets), not the cinema homepage.`, allowedDomains: null };
+    return { task: `Find today's cinema screenings in ${q.city}, ${country.nameEn}, genres (any of): ${g}. Only screenings that start ${window}. Up to 6, with cinema name, start time and the URL of that film's page on the cinema's site (with showtimes/tickets), not the cinema homepage.`, allowedDomains: null };
   if (q.kind === 'movie' && q.where === 'go3')
     return { task: `Find films in any of these genres: ${g}, that are currently available on Go3 (go3.lv) in Latvia. Up to 6, each with the URL of its own go3.lv page (the film's page, not go3.lv itself or a category).`, allowedDomains: ['go3.lv'] };
   if (q.kind === 'movie')
     return { task: `Suggest up to 6 well-reviewed films in any of these genres: ${g}, that are easy to watch in Latvia now (in cinemas in ${q.city}, on Go3, or other services). Give the URL of the film's own page on the service where it is available.`, allowedDomains: null };
   if (q.kind === 'book')
     return { task: `Suggest up to 6 well-loved books in any of these genres: ${g}, that are available in Latvian (or widely read in Latvia). Give author and the URL of the book's own product page at a Latvian bookshop (e.g. Jānis Roze, Zvaigzne ABC, Globuss) or a library catalogue entry — not a shop homepage or search page.`, allowedDomains: null };
-  return { task: `Find public events in or near ${q.city}, Latvia, of any of these types: ${g}, that start ${window}. Up to 6, with venue, exact start time and the URL of that event's own page (ticket page or organiser page), not the venue homepage. Skip anything already sold out or cancelled.`, allowedDomains: null };
+  return { task: `Find public events in or near ${q.city}, ${country.nameEn}, of any of these types: ${g}, that start ${window}. Up to 6, with venue, exact start time and the URL of that event's own page (ticket page or organiser page), not the venue homepage. Skip anything already sold out or cancelled.`, allowedDomains: null };
+}
+
+const countryOf = (city: string) => COUNTRIES[PLACES[city as City]?.country ?? 'LV'];
+
+type WebSearch = Anthropic.Beta.BetaWebSearchTool20260209 | Anthropic.Beta.BetaWebSearchTool20250305;
+
+/**
+ * The search tool with result filtering, and the plain one to retry with if the API refuses the
+ * first. No country code: the API answers 400 for countries it does not support, and the city and
+ * the task already say where to look.
+ */
+function searchTools(q: LeisureQuery, allowedDomains: string[] | null): WebSearch[] {
+  const common = {
+    name: 'web_search' as const,
+    max_uses: 5,
+    user_location: { type: 'approximate' as const, city: q.city, timezone: countryOf(q.city).timezone },
+    ...(allowedDomains ? { allowed_domains: allowedDomains } : {}),
+  };
+  return [
+    { type: 'web_search_20260209', ...common },
+    { type: 'web_search_20250305', ...common },
+  ];
 }
 
 /** Step 1: a web-search turn. Returns the notes and every URL the search returned. */
 async function searchStage(client: ClaudeClient, model: string, log: FastifyBaseLogger, q: LeisureQuery): Promise<{ notes: string; urls: Set<string> }> {
   const { task, allowedDomains } = searchTask(q);
+  const [filtered, plain] = searchTools(q, allowedDomains);
+  try {
+    return await runSearch(client, model, log, task, filtered!);
+  } catch (err) {
+    if (!(err instanceof Anthropic.BadRequestError)) throw err;
+    logAiFailure(log, 'leisure.search', err);
+    return runSearch(client, model, log, task, plain!);
+  }
+}
+
+async function runSearch(client: ClaudeClient, model: string, log: FastifyBaseLogger, task: string, tool: WebSearch): Promise<{ notes: string; urls: Set<string> }> {
   const messages: Anthropic.Beta.BetaMessageParam[] = [{ role: 'user', content: task }];
   const urls = new Set<string>();
   let notes = '';
+  // Filtering runs code in a container; a paused turn must be resumed in the same one.
+  let container: string | undefined;
   for (let turn = 0; turn < 3; turn++) {
     const response = await client.beta.messages.create({
       model,
@@ -206,17 +248,11 @@ async function searchStage(client: ClaudeClient, model: string, log: FastifyBase
       fallbacks: 'default',
       system: [{ type: 'text', text: SEARCH_SYSTEM, cache_control: { type: 'ephemeral' } }],
       output_config: { effort: 'low' },
-      tools: [
-        {
-          type: 'web_search_20260209',
-          name: 'web_search',
-          max_uses: 5,
-          user_location: { type: 'approximate', city: q.city, country: 'LV', timezone: 'Europe/Riga' },
-          ...(allowedDomains ? { allowed_domains: allowedDomains } : {}),
-        },
-      ],
+      tools: [tool],
+      ...(container ? { container } : {}),
       messages,
     });
+    container = response.container?.id ?? container;
     log.info(
       { ai: { route: 'leisure.search', model: response.model, stopReason: response.stop_reason, inputTokens: response.usage.input_tokens, outputTokens: response.usage.output_tokens } },
       'ai usage',
@@ -325,6 +361,17 @@ export function curatedResult(q: LeisureQuery, reason: 'live_empty' | 'unavailab
         provider: 'book',
       });
     }
+  } else if (q.kind === 'movie' && q.where === 'cinema') {
+    // Asked for a cinema: never old films to stream, only where to look up what is on.
+    items.push({
+      title: t('See what is on in your nearest cinema', 'Apskati tuvākā kinoteātra programmu'),
+      subtitle: q.city,
+      description: t('Smaller towns often show films at the culture centre — its website or Facebook page has the programme.', 'Mazākās pilsētās filmas bieži rāda kultūras centrā — programma ir tā mājaslapā vai Facebook lapā.'),
+      startsAt: null,
+      venue: null,
+      url: null,
+      provider: 'idea',
+    });
   } else if (q.kind === 'movie') {
     for (const [title, sub] of q.genres.flatMap((k) => MOVIES[k] ?? []).slice(0, 5).map(work)) {
       items.push({
