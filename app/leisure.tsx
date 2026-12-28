@@ -185,7 +185,12 @@ function Results({ data, today }: { data: LeisureResponse; today: string }) {
       ))}
       {data.items.length > 0 && (
         <Text style={type.caption}>
-          {data.live
+          {data.live && data.ai === false
+            ? tr(
+                'From the cinemas’ and ticket sellers’ own listings. Check times and tickets behind the link.',
+                'No kinoteātru un biļešu tirgotāju sarakstiem. Laikus un biļetes pārbaudi saitē.',
+              )
+            : data.live
             ? tr(
                 'Found on the web a moment ago. The link goes straight to the film, book or event; check times and tickets there.',
                 'Atrasts tīmeklī pirms brīža. Saite ved tieši uz filmu, grāmatu vai pasākumu; laikus un biļetes pārbaudi tur.',
@@ -193,7 +198,7 @@ function Results({ data, today }: { data: LeisureResponse; today: string }) {
             : tr('ZestWell ideas with no set time.', 'ZestWell idejas bez konkrēta laika.')}
         </Text>
       )}
-      {data.items.length > 0 && data.live && <AiReport kind="leisure" />}
+      {data.items.length > 0 && data.live && data.ai !== false && <AiReport kind="leisure" />}
     </View>
   );
 }

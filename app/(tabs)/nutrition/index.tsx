@@ -1,4 +1,4 @@
-import { router } from 'expo-router';
+import { router, useLocalSearchParams } from 'expo-router';
 import { useState } from 'react';
 import { Image, Pressable, StyleSheet, Text, View } from 'react-native';
 
@@ -10,6 +10,7 @@ import { Card } from '@/components/Card';
 import { IconButton } from '@/components/Header';
 import { Icon } from '@/components/Icon';
 import { ProgressBar } from '@/components/ProgressBar';
+import { ProCard, useSnooze } from '@/components/ProCard';
 import { Screen } from '@/components/Screen';
 import { ErrorState, Loading } from '@/components/States';
 import { dayLabel, dayShort, formatNumber, grams, plural, timeOf } from '@/lib/format';
@@ -33,8 +34,16 @@ const TILE: Record<MealType, { bg: string; ink: string }> = themed(() => ({
 export default function FoodLog() {
   const today = useToday();
   const [date, setDate] = useState(today);
+  // Opened from today's numbers on Šodiena: show today, even if an earlier day was left open here.
+  const { today: opened } = useLocalSearchParams<{ today?: string }>();
+  const [seen, setSeen] = useState(opened);
+  if (opened !== seen) {
+    setSeen(opened);
+    setDate(today);
+  }
   const me = useMe();
   const day = useDay(date);
+  const { snoozed, snooze } = useSnooze('recipes');
   const isToday = date === today;
 
   const header = (
@@ -73,6 +82,25 @@ export default function FoodLog() {
     { label: tr('Fibre', 'Šķiedrv.'), p: nutrition.fibreG, color: colors.fibre, track: colors.fibreTrack },
   ];
   const calcium = nutrition.calciumMg;
+  // Recipes are offered where the question "what next?" comes up: above the meals, or below them after "Not now".
+  const offerRecipes = isToday && me.data?.plan === 'free' && !day.data.care.active && snoozed !== null;
+  const protein = nutrition.proteinG;
+  const toGo = Math.round(protein.target - protein.value);
+  const recipeOffer = (
+    <ProCard
+      testID="recipe-offer"
+      kicker={tr('Recipes for your goal', 'Receptes tavam mērķim')}
+      title={
+        toGo >= 10 && protein.value >= 1
+          ? tr(`${Math.round(protein.value)} g protein so far. What to cook for the other ${toGo} g?`, `Olbaltumvielas ${Math.round(protein.value)} g jau ir. Ko pagatavot atlikušajiem ${toGo} g?`)
+          : tr('What to cook next?', 'Ko pagatavot tālāk?')
+      }
+      cta={tr('Get recipes that fit today', 'Receptes, kas der šodienai')}
+      href="/nutrition/recipes"
+      onDismiss={snoozed ? undefined : snooze}
+      label={tr('Recipes for your goal, Pro', 'Receptes tavam mērķim, Pro')}
+    />
+  );
 
   return (
     <Screen refreshing={day.isRefetching} onRefresh={() => day.refetch()} testID="food-log">
@@ -126,6 +154,8 @@ export default function FoodLog() {
         />
       )}
 
+      {offerRecipes && !snoozed && recipeOffer}
+
       {MEAL_ORDER.map((t) => {
         const list = byType.get(t);
         if (list?.length) return <MealCard key={t} type={t} meals={list} date={date} />;
@@ -133,13 +163,15 @@ export default function FoodLog() {
         return <EmptyMeal key={t} type={t} date={date} isToday={isToday} />;
       })}
 
-      {isToday && (
+      {offerRecipes && snoozed && recipeOffer}
+
+      {isToday && me.data?.plan === 'pro' && (
         <Card style={styles.recipes} onPress={() => router.push('/nutrition/recipes')} accessibilityLabel={tr('Recipes for your goal', 'Receptes tavam mērķim')}>
           <View style={{ flex: 1, gap: 2 }}>
             <Text style={type.section}>{tr('Recipes for your goal', 'Receptes tavam mērķim')}</Text>
             <Text style={type.secondary}>{tr('Ideas for your next meal, based on what would still be useful today', 'Idejas nākamajai maltītei pēc tā, kas šodien vēl noderētu')}</Text>
           </View>
-          {me.data?.plan === 'pro' ? <Icon name="chevron" color={colors.caption} size={20} /> : <Text style={styles.pro}>PRO</Text>}
+          <Icon name="chevron" color={colors.caption} size={20} />
         </Card>
       )}
     </Screen>
@@ -238,6 +270,5 @@ const styles = themed(() => StyleSheet.create({
     justifyContent: 'space-between',
   },
   recipes: { paddingVertical: 16, paddingHorizontal: 18, flexDirection: 'row', alignItems: 'center', gap: 12 },
-  pro: { fontFamily: fonts.bodyBold, fontSize: 11, color: colors.onInk, backgroundColor: colors.ink, paddingHorizontal: 8, paddingVertical: 3, borderRadius: 8, overflow: 'hidden' },
   emptyAdd: { width: 48, height: 48, borderRadius: 24, backgroundColor: colors.accentSoft, alignItems: 'center', justifyContent: 'center' },
 }));

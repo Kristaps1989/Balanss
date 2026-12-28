@@ -3,6 +3,7 @@ import { buildApp } from './app';
 import { loadConfig } from './config';
 import { createDb } from './db/client';
 import type { AppDeps } from './deps';
+import { listingsFrom, noListings } from './listings';
 import { startScheduler } from './scheduler';
 import { appleVerifier, googleVerifier } from './services/auth';
 import { createEmailSender } from './services/email';
@@ -15,6 +16,7 @@ async function main() {
     config,
     db,
     ai: createAi(config),
+    listings: config.listings ? listingsFrom(globalThis.fetch, () => new Date()) : noListings,
     email: createEmailSender(config),
     push: expoPushSender(process.env.EXPO_ACCESS_TOKEN),
     verifyGoogle: googleVerifier(config.googleClientIds),

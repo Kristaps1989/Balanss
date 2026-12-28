@@ -37,6 +37,7 @@ import type {
   TonePreference,
   UpdateMealRequest,
   WeeklyQuestion,
+  WeeklyPreview,
   WeeklySummary,
   Workout,
 } from '@shared/api';
@@ -107,6 +108,7 @@ export interface Api {
   setCity(city: string): Promise<Me>;
   suggestLeisure(req: LeisureRequest): Promise<LeisureResponse>;
   weeklySummary(date: string): Promise<WeeklySummary>;
+  weeklyPreview(date: string): Promise<WeeklyPreview>;
   recipes(date: string): Promise<RecipesResponse>;
   logRecipe(id: string, date: string): Promise<Meal>;
   weeklyQuestion(date: string): Promise<WeeklyQuestion | null>;

@@ -129,5 +129,7 @@ export function logAiFailure(log: FastifyBaseLogger, route: string, err: unknown
   else if (err instanceof Anthropic.APIConnectionError) reason = 'connection';
   else if (err instanceof Anthropic.APIError) reason = `api_${err.status ?? 'unknown'}`;
   else reason = err instanceof Error ? err.name : 'unknown';
-  log.warn({ ai: { route, reason } }, 'ai call failed, using fallback copy');
+  // A 400 says which of our own request fields was wrong; without it such a bug cannot be found from the logs.
+  const detail = err instanceof Anthropic.BadRequestError ? err.message.slice(0, 300) : undefined;
+  log.warn({ ai: { route, reason, ...(detail ? { detail } : {}) } }, 'ai call failed, using fallback copy');
 }

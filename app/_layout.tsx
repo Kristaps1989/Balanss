@@ -1,6 +1,7 @@
 import { QueryClientProvider } from '@tanstack/react-query';
 import { useFonts } from 'expo-font';
 import { Stack } from 'expo-router';
+import { NavigationBar } from 'expo-navigation-bar';
 import * as SplashScreen from 'expo-splash-screen';
 import { StatusBar } from 'expo-status-bar';
 import { useEffect } from 'react';
@@ -33,6 +34,8 @@ export default function RootLayout() {
         {theme && lang && (
           <View key={`${theme}-${lang}`} style={{ flex: 1, backgroundColor: colors.bg }}>
             <StatusBar style={theme === 'dark' ? 'light' : 'dark'} />
+            {/* The phone's own buttons follow the app's theme, not the phone's; "light" means light buttons. */}
+            <NavigationBar style={theme === 'dark' ? 'light' : 'dark'} />
             {fontsLoaded || fontError ? <Gate /> : null}
             <ConfirmHost />
             <ToastHost />

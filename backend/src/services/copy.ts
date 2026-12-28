@@ -3,20 +3,45 @@ import type { FastifyBaseLogger } from 'fastify';
 
 import type { Tip, TipReportReason, WeeklyQuestion } from '../../../shared/api';
 import { addDays, mondayOf } from '../../../shared/dates';
+import { withDefaults } from '../../../shared/targets';
 import { copyAiFor } from '../ai';
 import type { TipAngle } from '../ai/tone-types';
 import type { Db } from '../db/client';
 import type { AppDeps } from '../deps';
-import { insights, meals, recipes, tips, users, weeklyQuestions, weeklySummaries, type UserRow } from '../db/schema';
+import { healthDays, insights, meals, recipes, tips, users, weeklyQuestions, weeklySummaries, type UserRow } from '../db/schema';
 import { notFound } from '../errors';
 import { localNow, weekdayOf } from '../lib/time';
-import { buildToneInput, toTip, toWeeklyQuestion } from './day';
+import { buildToneInput, toTip, toWeeklyQuestion, waterFor } from './day';
 import { getPersonality } from './users';
+
+const GLASS_ML = 250;
+/** About ten minutes of walking: enough to count as having followed an accepted steps tip. */
+const WALK_STEPS = 1000;
+
+/** Whether the user has done what the tip suggests, going by what was logged since it was written. */
+async function isDone(db: Db, user: UserRow, tip: typeof tips.$inferSelect, mealSince: boolean): Promise<boolean> {
+  const target = withDefaults(user.targets, user.profile);
+  if (tip.angle === 'water') {
+    const now = await waterFor(db, user.id, tip.date);
+    const base = tip.baseWaterMl ?? 0;
+    return now >= base + GLASS_ML || (now > base && now >= target.waterMl);
+  }
+  if (tip.angle === 'steps') {
+    const [h] = await db.select({ steps: healthDays.steps }).from(healthDays).where(and(eq(healthDays.userId, user.id), eq(healthDays.date, tip.date)));
+    const now = h?.steps ?? 0;
+    const base = tip.baseSteps ?? 0;
+    return (base < target.steps && now >= target.steps) || (tip.accepted && tip.baseSteps !== null && now >= base + WALK_STEPS);
+  }
+  // Food: the next meal after "OK, I'll try it".
+  return tip.accepted && mealSince && (tip.angle === 'protein' || tip.angle === 'fibre' || tip.angle === 'meals');
+}
 
 /**
  * Today's tip: generated once per user and date, then stored. Reported (hidden) tips are skipped.
- * A meal logged after the tip was written makes it out of date ("no protein yet" after lunch), so
- * it is written again from the new numbers, unless the user already accepted it.
+ * - Done (the glass was drunk, the steps walked, a meal followed an accepted food tip): it is kept
+ *   as followed and the focus moves on to something else.
+ * - Not acted on, but a meal was logged since: it is out of date ("no protein yet" after lunch), so
+ *   it is written again from the new numbers.
  */
 export async function getOrCreateTip(deps: AppDeps, user: UserRow, date: string, log: FastifyBaseLogger): Promise<Tip> {
   const [existing] = await deps.db
@@ -25,13 +50,17 @@ export async function getOrCreateTip(deps: AppDeps, user: UserRow, date: string,
     .where(and(eq(tips.userId, user.id), eq(tips.date, date), eq(tips.hidden, false)))
     .orderBy(desc(tips.createdAt))
     .limit(1);
-  if (existing && !existing.accepted) {
+  if (existing) {
     const [newer] = await deps.db
       .select({ id: meals.id })
       .from(meals)
       .where(and(eq(meals.userId, user.id), eq(meals.date, date), gt(meals.createdAt, existing.createdAt)))
       .limit(1);
-    if (newer) {
+    if (await isDone(deps.db, user, existing, !!newer)) {
+      if (!existing.accepted) await deps.db.update(tips).set({ accepted: true }).where(eq(tips.id, existing.id));
+      return createTip(deps, user, date, log, existing.angle as TipAngle);
+    }
+    if (newer && !existing.accepted) {
       await deps.db.delete(tips).where(eq(tips.id, existing.id));
       return createTip(deps, user, date, log);
     }
@@ -81,12 +110,12 @@ export async function reportTip(deps: AppDeps, userId: string, id: string, reaso
   if (!rows.length) throw notFound('Tip');
 }
 
-async function createTip(deps: AppDeps, user: UserRow, date: string, log: FastifyBaseLogger): Promise<Tip> {
+async function createTip(deps: AppDeps, user: UserRow, date: string, log: FastifyBaseLogger, justDone?: TipAngle): Promise<Tip> {
   const earlier = await deps.db
     .select({ body: tips.body, angle: tips.angle, hidden: tips.hidden })
     .from(tips)
     .where(and(eq(tips.userId, user.id), eq(tips.date, date)));
-  const avoid = [...new Set(earlier.filter((t) => t.hidden && t.angle).map((t) => t.angle as TipAngle))];
+  const avoid = [...new Set(earlier.filter((t) => t.hidden && t.angle).map((t) => t.angle as TipAngle).concat(justDone ?? []))];
   const personality = await getPersonality(deps.db, user.id);
   const input = await buildToneInput(deps.db, deps.config, user, personality, date, undefined, avoid, deps.now());
   const tip = await copyAiFor(deps.ai, user).tone.tip(
@@ -96,7 +125,7 @@ async function createTip(deps: AppDeps, user: UserRow, date: string, log: Fastif
   );
   const [row] = await deps.db
     .insert(tips)
-    .values({ userId: user.id, date, tone: input.tone, angle: tip.angle, body: tip.body, highlight: tip.highlight, aiGenerated: tip.aiGenerated })
+    .values({ userId: user.id, date, tone: input.tone, angle: tip.angle, body: tip.body, highlight: tip.highlight, aiGenerated: tip.aiGenerated, baseWaterMl: input.nutrition.waterMl.value, baseSteps: input.steps?.value ?? null })
     .returning();
   return toTip(row!);
 }

@@ -308,6 +308,9 @@ export const tips = pgTable(
     reportReason: text('report_reason'),
     reportedAt: ts('reported_at'),
     aiGenerated: boolean('ai_generated').notNull().default(false),
+    /** Water and steps when the tip was written: shows whether the user has done what it suggests. */
+    baseWaterMl: integer('base_water_ml'),
+    baseSteps: integer('base_steps'),
     createdAt: ts('created_at').notNull().defaultNow(),
   },
   (t) => [index('tips_user_date_idx').on(t.userId, t.date)],

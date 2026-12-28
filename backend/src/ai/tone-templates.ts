@@ -31,6 +31,9 @@ function litresOf(p: { value: number; target: number }, input: InLang): string {
 
 const ratio = (p: { value: number; target: number }) => (p.target > 0 ? p.value / p.target : 1);
 
+/** Whether every target of the day is reached; only then may a tip say so. */
+const allMet = (i: ToneInput) => [i.nutrition.proteinG, i.nutrition.waterMl, i.nutrition.fibreG, i.steps].every((p) => ratio(p) >= 1);
+
 const DEFAULT_PREFS = { diet: 'any', avoid: [] } as const;
 
 /**
@@ -55,14 +58,15 @@ export function rankAngles(input: ToneInput): TipAngle[] {
   if (input.care) scored.push(['meals', -1]);
   const feedback = new Map((input.history?.tipFeedback ?? []).map((f) => [f.angle, f]));
   const avoid = new Set(input.avoidAngles ?? []);
+  // Past feedback changes the order only: something not reached yet stays open however often it was waved off. Only a reported subject can drop out.
   const adjusted = scored
-    .filter(([a]) => !avoid.has(a))
+    .filter(([a, r]) => !avoid.has(a) && r < 1)
     .map(([a, r]): [TipAngle, number] => {
       const f = feedback.get(a);
       if (!f) return [a, r];
       return [a, r + 0.15 * Math.min(3, f.dismissed) + 0.4 * f.reported - 0.05 * Math.min(3, f.accepted)];
     });
-  const open = adjusted.filter(([, r]) => r < 1).sort((a, b) => a[1] - b[1]);
+  const open = adjusted.filter(([a, r]) => r < 1 || !feedback.get(a)?.reported).sort((a, b) => a[1] - b[1]);
   return [...open.map(([a]) => a), ...(avoid.has('overall') ? [] : (['overall'] as TipAngle[]))];
 }
 
@@ -345,6 +349,11 @@ export function templateTip(input: ToneInput, angle: TipAngle): TipResult {
             start,
           );
         default:
+          if (!allMet(input))
+            return t(
+              L(`Plan for the rest of the day: carry on at your usual rhythm, in bed around ${start}.`, `Plāns atlikušajai dienai: turpini ierastajā ritmā, gultā ap ${start}.`),
+              start,
+            );
           return t(
             L(
               `Today's targets are met. Plan for tomorrow: the same rhythm and bedtime around ${start}.`,
@@ -395,8 +404,8 @@ export function templateTip(input: ToneInput, angle: TipAngle): TipResult {
         default:
           return t(
             L(
-              "The day is in a good rhythm. An idea for tomorrow: try one new vegetable you haven't had in a while.",
-              'Diena ir labā ritmā. Ideja rītdienai: pamēģini vienu jaunu dārzeni, ko sen neesi ēdis vai ēdusi.',
+              "An idea for tomorrow: try one new vegetable you haven't had in a while.",
+              'Ideja rītdienai: pamēģini vienu jaunu dārzeni, ko sen neesi ēdis vai ēdusi.',
             ),
             L('one new vegetable', 'vienu jaunu dārzeni'),
           );
@@ -470,7 +479,9 @@ export function templateTip(input: ToneInput, angle: TipAngle): TipResult {
           return t(L(`Sleep: ${sleepTotal}. Tonight's sleep window is ${start}–${end}.`, `Miegs: ${sleepTotal}. Šovakar miega logs ${start}–${end}.`), `${start}`);
         }
         default:
-          return t(L("Today's targets are met.", 'Šodienas mērķi ir izpildīti.'), null);
+          return allMet(input)
+            ? t(L("Today's targets are met.", 'Šodienas mērķi ir izpildīti.'), null)
+            : t(L(`The day is under way. Your next step: a calm evening, in bed around ${start}.`, `Diena turpinās. Nākamais solis: mierīgs vakars, gultā ap ${start}.`), start);
       }
   }
 }

@@ -1,14 +1,15 @@
 import { router } from 'expo-router';
 import { StyleSheet, Text, View } from 'react-native';
 
-import { ApiError } from '@/api';
-import { useMe, useWeeklySummary } from '@/api/hooks';
+import { ApiError, type WeeklyPreview, type WeeklySummary } from '@/api';
+import { useMe, useWeeklyPreview, useWeeklySummary } from '@/api/hooks';
 import { AiLabel, AiReport } from '@/components/AiLabel';
 import { Button } from '@/components/Button';
 import { Card } from '@/components/Card';
 import { BackButton } from '@/components/Header';
 import { Icon } from '@/components/Icon';
 import { Screen } from '@/components/Screen';
+import { ProBadge } from '@/components/ProCard';
 import { ErrorState, Loading } from '@/components/States';
 import { duration, formatNumber, plural } from '@/lib/format';
 import { tr } from '@/lib/i18n';
@@ -21,6 +22,7 @@ export default function Summary() {
   const me = useMe();
   const pro = me.data?.plan === 'pro';
   const s = useWeeklySummary(date, pro);
+  const free = useWeeklyPreview(date, !!me.data && !pro);
   const header = (
     <View style={{ marginLeft: -10 }}>
       <BackButton />
@@ -28,11 +30,12 @@ export default function Summary() {
   );
   if (me.data && !pro) {
     return (
-      <Screen>
+      <Screen testID="summary-preview">
         {header}
-        <Text style={styles.h1}>{tr('Weekly summary', 'Nedēļas kopsavilkums')}</Text>
-        <Text style={type.secondary}>{tr('Available with ZestWell Pro.', 'Pieejams ar ZestWell Pro.')}</Text>
-        <Button label={tr('Find out about Pro', 'Uzzināt par Pro')} onPress={() => router.replace('/me/pro')} />
+        <Text style={styles.h1} accessibilityRole="header">
+          {tr('Your week', 'Tava nedēļa')}
+        </Text>
+        {free.isPending ? <Loading /> : <Preview p={free.data} />}
       </Screen>
     );
   }
@@ -62,12 +65,7 @@ export default function Summary() {
         </Text>
       </View>
 
-      <View style={styles.stats}>
-        <Stat label={tr('Avg. kcal', 'Vidēji kcal')} value={formatNumber(d.stats.avgKcal)} />
-        <Stat label={tr('Protein', 'Olbaltumv.')} value={`${formatNumber(d.stats.avgProteinG)} g`} />
-        {d.stats.avgSteps !== null && <Stat label={tr('Steps', 'Soļi')} value={formatNumber(d.stats.avgSteps)} />}
-        {d.stats.avgSleepMin !== null && <Stat label={tr('Sleep', 'Miegs')} value={duration(d.stats.avgSleepMin)} />}
-      </View>
+      <Stats s={d.stats} />
 
       {d.observations.map((o) => (
         <Card key={o.title} style={styles.card}>
@@ -113,6 +111,60 @@ export default function Summary() {
         )}
       </Text>
     </Screen>
+  );
+}
+
+/** Free plan: the real numbers and one real pattern, then what the full summary adds. */
+function Preview({ p }: { p: WeeklyPreview | undefined }) {
+  const more = p ? p.patterns - 1 : 0;
+  const locked = [
+    ...(more > 0 ? [tr(`${more} more ${plural(more, 'pattern', 'patterns')} from your own data`, `Vēl ${more} ${plural(more, 'likumsakarība', 'likumsakarības')} no taviem datiem`)] : []),
+    tr('What is working, and why', 'Kas strādā un kāpēc'),
+    tr('One small step for next week, in your style', 'Viens mazs solis nākamnedēļ, tavā stilā'),
+    tr('A new summary every week', 'Jauns kopsavilkums katru nedēļu'),
+  ];
+  return (
+    <>
+      {p && p.stats.daysLogged > 0 && <Stats s={p.stats} />}
+      {p?.first ? (
+        <Card style={styles.card}>
+          <Text style={type.section}>{tr('What I noticed in the data', 'Ko pamanīju datos')}</Text>
+          <View style={styles.finding}>
+            <Icon name={p.first.polarity === 'positive' ? 'check' : 'target'} color={p.first.polarity === 'positive' ? colors.moveDeep : colors.accentText} size={18} />
+            <Text style={[styles.body, { flex: 1 }]}>{p.first.fact}</Text>
+          </View>
+        </Card>
+      ) : (
+        <Text style={type.secondary}>
+          {tr('Your first patterns appear after about five days of entries.', 'Pirmās likumsakarības parādās pēc apmēram piecām dienām ar ierakstiem.')}
+        </Text>
+      )}
+      <View style={styles.suggestion}>
+        <View style={styles.row}>
+          <ProBadge />
+          <Text style={styles.sugTitle}>{tr('In the whole summary', 'Pilnajā kopsavilkumā')}</Text>
+        </View>
+        {locked.map((t) => (
+          <View key={t} style={styles.finding}>
+            <Icon name="lock" color={colors.accentDeep} size={18} />
+            <Text style={[styles.body, { flex: 1 }]}>{t}</Text>
+          </View>
+        ))}
+      </View>
+      <Button label={tr('Open the whole summary with Pro', 'Atvērt visu kopsavilkumu ar Pro')} onPress={() => router.push('/me/pro')} testID="summary-unlock" />
+      <Text style={type.caption}>{tr('The analysis describes habits, not your state of health.', 'Analīze apraksta paradumus, nevis veselības stāvokli.')}</Text>
+    </>
+  );
+}
+
+function Stats({ s }: { s: WeeklySummary['stats'] }) {
+  return (
+    <View style={styles.stats}>
+      <Stat label={tr('Avg. kcal', 'Vidēji kcal')} value={formatNumber(s.avgKcal)} />
+      <Stat label={tr('Protein', 'Olbaltumv.')} value={`${formatNumber(s.avgProteinG)} g`} />
+      {s.avgSteps !== null && <Stat label={tr('Steps', 'Soļi')} value={formatNumber(s.avgSteps)} />}
+      {s.avgSleepMin !== null && <Stat label={tr('Sleep', 'Miegs')} value={duration(s.avgSleepMin)} />}
+    </View>
   );
 }
 

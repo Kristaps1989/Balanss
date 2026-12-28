@@ -11,6 +11,7 @@ import { Segmented, Toggle } from '@/components/Controls';
 import { BackButton } from '@/components/Header';
 import { Icon, type IconName } from '@/components/Icon';
 import { LangSwitch } from '@/components/LangSwitch';
+import { ProCard } from '@/components/ProCard';
 import { Screen } from '@/components/Screen';
 import { ErrorState, Loading } from '@/components/States';
 import { TraitBars } from '@/components/TraitBars';
@@ -95,6 +96,17 @@ export default function MeScreen() {
         </View>
         <Icon name="edit" color={colors.caption} size={20} />
       </Pressable>
+
+      {m.plan !== 'pro' && !m.care.active && (
+        <ProCard
+          testID="pro-banner"
+          kicker="ZestWell Pro"
+          title={tr('Unlimited photo analyses, a weekly summary and recipes', 'Neierobežotas foto analīzes, nedēļas kopsavilkums un receptes')}
+          cta={tr('See what is included', 'Skatīt, kas iekļauts')}
+          href="/me/pro"
+          label="ZestWell Pro"
+        />
+      )}
 
       <Card style={styles.card}>
         <View style={styles.cardHead}>
@@ -322,17 +334,6 @@ export default function MeScreen() {
         <Row label={tr('Sign out', 'Iziet no konta')} icon="logout" onPress={() => logout.mutate()} />
       </Section>
 
-      {m.plan !== 'pro' && (
-        <Pressable onPress={() => router.push('/me/pro')} accessibilityRole="button" style={styles.pro} testID="pro-banner">
-          <View style={{ flex: 1, gap: 4 }}>
-            <Text style={styles.proTitle}>ZestWell Pro</Text>
-            <Text style={styles.proText}>
-              {tr('Unlimited photo analyses, a weekly summary and recipes', 'Neierobežotas foto analīzes, nedēļas kopsavilkums un receptes')}
-            </Text>
-          </View>
-          <Icon name="chevron" color={colors.onInk} size={22} />
-        </Pressable>
-      )}
     </Screen>
   );
 }
@@ -404,7 +405,4 @@ const styles = themed(() => StyleSheet.create({
   device: { flexDirection: 'row', alignItems: 'center', gap: 12, minHeight: 60, borderTopWidth: 1, borderTopColor: colors.divider },
   devIcon: { width: 40, height: 40, borderRadius: 12, alignItems: 'center', justifyContent: 'center' },
   status: { fontFamily: fonts.bodySemi, fontSize: 13 },
-  pro: { borderRadius: radius.card, backgroundColor: colors.ink, padding: 18, flexDirection: 'row', alignItems: 'center', gap: 14 },
-  proTitle: { fontFamily: fonts.heading, fontSize: 19, color: colors.onInk },
-  proText: { fontFamily: fonts.body, fontSize: 14, lineHeight: 20, color: colors.onInk2 },
 }));

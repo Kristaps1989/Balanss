@@ -21,6 +21,7 @@ export const keys = {
   tip: (date: string) => ['tip', date] as const,
   weekly: (date: string) => ['weekly', date] as const,
   summary: (date: string) => ['summary', date] as const,
+  preview: (date: string) => ['preview', date] as const,
   recipes: (date: string) => ['recipes', date] as const,
 };
 
@@ -38,6 +39,9 @@ export const useWeeklyQuestion = (date: string) =>
 
 export const useWeeklySummary = (date: string, enabled: boolean) =>
   useQuery({ queryKey: keys.summary(date), queryFn: () => api.weeklySummary(date), enabled, staleTime: 10 * 60_000 });
+/** The free look at the week behind the Pro offer. */
+export const useWeeklyPreview = (date: string, enabled: boolean) =>
+  useQuery({ queryKey: keys.preview(date), queryFn: () => api.weeklyPreview(date), enabled, staleTime: 10 * 60_000 });
 export const useRecipes = (date: string, enabled: boolean) =>
   useQuery({ queryKey: keys.recipes(date), queryFn: () => api.recipes(date), enabled, staleTime: 10 * 60_000 });
 

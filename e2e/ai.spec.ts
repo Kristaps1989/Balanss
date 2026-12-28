@@ -1,4 +1,4 @@
-import { expect, test, type APIRequestContext } from '@playwright/test';
+import { expect, test, type APIRequestContext, type Page } from '@playwright/test';
 
 import { API, apiToken, signIn, today, uniqueEmail } from './helpers';
 
@@ -13,6 +13,11 @@ async function setPlan(request: APIRequestContext, email: string, type: 'INITIAL
   });
   expect(res.ok()).toBeTruthy();
   return token;
+}
+
+/** Pictures for a look at the design; only when E2E_SHOTS names a folder. */
+async function shot(page: Page, name: string) {
+  if (process.env.E2E_SHOTS) await page.screenshot({ path: `${process.env.E2E_SHOTS}/pro-${name}.png` });
 }
 
 test('Pro: weekly AI summary is built from the user’s own patterns', async ({ page, request }) => {
@@ -73,17 +78,51 @@ test('Pro: recipes respect a vegan diet and can be logged as a meal', async ({ p
 
 test('free plan sees Pro teasers, not the AI summary', async ({ page }) => {
   await signIn(page, 'ilze@piemers.lv');
+  // The offer sits right under the greeting and shows a real finding from this user's week.
+  const offer = page.getByTestId('week-offer');
+  await expect(offer).toContainText('Ūdens mērķis sasniegts 5 no 7 dienām.');
+  const above = async () => (await offer.boundingBox())!.y < (await page.getByTestId('kcal-ring').boundingBox())!.y;
+  expect(await above()).toBe(true);
+  await shot(page, 'home');
+  await page.getByRole('button', { name: 'Nedēļas AI kopsavilkums, Pro' }).click();
+  const preview = page.getByTestId('summary-preview');
+  await expect(preview).toContainText('Ūdens mērķis sasniegts 5 no 7 dienām.');
+  await expect(preview).toContainText('likumsakarības no taviem datiem');
+  await expect(preview.getByText(/olbaltumvielas bija zem/)).toHaveCount(0);
+  await shot(page, 'summary');
+  await page.getByTestId('summary-unlock').click();
+  await expect(page.getByTestId('pro')).toContainText('par 32 % mazāk');
+  await shot(page, 'pro');
+
+  // "Not now" takes it off the top for a week; the plain row stays.
+  await page.goto('/');
+  await offer.getByRole('button', { name: 'Ne tagad' }).click();
+  await expect(offer).toHaveCount(0);
+  await page.reload();
+  await expect(page.getByTestId('kcal-ring')).toBeVisible();
+  await expect(offer).toHaveCount(0);
   await expect(page.getByRole('button', { name: 'Nedēļas AI kopsavilkums, Pro' })).toBeVisible();
-  await page.goto('/summary');
-  await expect(page.getByText('Pieejams ar ZestWell Pro.')).toBeVisible();
+
+  await page.goto('/nutrition');
+  await expect(page.getByTestId('recipe-offer')).toContainText(/Olbaltumvielas \d+ g jau ir/);
+  await shot(page, 'food');
+  await page.getByRole('button', { name: 'Receptes tavam mērķim, Pro' }).click();
+  await expect(page.getByRole('button', { name: 'Saņemt receptes ar Pro' })).toBeVisible();
+  await shot(page, 'recipes');
+  await page.goto('/me');
+  await expect(page.getByTestId('pro-banner')).toBeVisible();
+  await shot(page, 'me');
 });
 
 test('care mode: no deficit framing, gentle tip and support information', async ({ page }) => {
   await signIn(page, 'care@piemers.lv');
   const home = page.getByTestId('home');
   await expect(page.getByTestId('care-card')).toBeVisible();
+  // Nothing is sold in care mode.
+  await expect(page.getByText('PRO', { exact: true })).toHaveCount(0);
   await expect(page.getByTestId('care-card')).toContainText('116 123');
-  await expect(home.getByText('Šodien apēsts')).toBeVisible();
+  await expect(page.getByTestId('kcal-left')).toContainText('regulāras maltītes');
+  await expect(home.getByText(/^no [\d ]+ kcal$/)).toHaveCount(0);
   await expect(home.getByText(/^Vēl \d/)).toHaveCount(0);
   await expect(page.getByTestId('tip-card')).toContainText('regulāras maltītes');
   const tip = (await page.getByTestId('tip-card').innerText()).toLowerCase();

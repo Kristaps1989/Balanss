@@ -3,7 +3,7 @@ import type { FastifyBaseLogger } from 'fastify';
 
 import type { LeisureItem, LeisureRequest, LeisureResponse } from '../../../shared/api';
 import { LEISURE_DAILY_LIMIT } from '../../../shared/leisure';
-import { MIN_LEAD_MIN, needsTime, validateListings, type LeisureQuery, type RawListing } from '../ai/leisure';
+import { MIN_LEAD_MIN, needsTime, validateListings, type LeisureQuery, type LeisureResult, type RawListing } from '../ai/leisure';
 import { leisureCache, leisureUsage, type UserRow } from '../db/schema';
 import type { AppDeps } from '../deps';
 import { AppError, badRequest } from '../errors';
@@ -57,6 +57,11 @@ export async function suggestLeisure(deps: AppDeps, user: UserRow, req: LeisureR
   const genres = [...req.genres].sort();
   const q: LeisureQuery = { kind: req.kind, genres, where, when, city, now, ...win, lang: user.lang };
 
+  // The cinemas' and ticket sellers' own listings first: exact, instant, and they cost no search.
+  const listed = (r: LeisureResult): LeisureResponse => ({ items: r.items, city, live: true, ai: false, note: r.note, generatedAt: now.toISOString() });
+  const direct = await deps.listings.now(q, log);
+  if (direct) return listed(direct);
+
   // Descriptions are written in one language, so each language has its own cache row.
   const key = [city, req.kind, genres.join('+'), where ?? '-', when ?? '-', win.localDate, user.lang].join('|');
   const [cached] = await deps.db.select().from(leisureCache).where(eq(leisureCache.key, key));
@@ -66,7 +71,15 @@ export async function suggestLeisure(deps: AppDeps, user: UserRow, req: LeisureR
     if (items.length) return { items, city, live: true, note: null, generatedAt: cached.fetchedAt.toISOString() };
   }
 
+  // For a cinema we can read ourselves there is nothing to add by searching the web.
+  if (where === 'cinema' && deps.listings.coversCinema(city)) {
+    const close = await deps.listings.wider(q, log);
+    if (close) return listed(close);
+  }
+
   if (!(await consumeSearch(deps, user, win.localDate))) {
+    const close = await deps.listings.wider(q, log);
+    if (close) return listed(close);
     throw new AppError(429, 'leisure_limit', `At most ${LEISURE_DAILY_LIMIT} searches a day`);
   }
   const result = await deps.ai.leisure.suggest(q, log);
@@ -75,6 +88,10 @@ export async function suggestLeisure(deps: AppDeps, user: UserRow, req: LeisureR
       .insert(leisureCache)
       .values({ key, items: result.items, fetchedAt: now })
       .onConflictDoUpdate({ target: leisureCache.key, set: { items: result.items, fetchedAt: now } });
+  }
+  if (!result.live) {
+    const close = await deps.listings.wider(q, log);
+    if (close) return listed(close);
   }
   // Old cache rows are never needed again.
   await deps.db.delete(leisureCache).where(and(lt(leisureCache.fetchedAt, new Date(now.getTime() - CACHE_MS))));

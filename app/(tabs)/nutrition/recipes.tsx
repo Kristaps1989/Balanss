@@ -10,6 +10,7 @@ import { Button } from '@/components/Button';
 import { Card } from '@/components/Card';
 import { BackButton } from '@/components/Header';
 import { Icon } from '@/components/Icon';
+import { ProBadge } from '@/components/ProCard';
 import { Screen } from '@/components/Screen';
 import { ErrorState, Loading } from '@/components/States';
 import { formatNumber } from '@/lib/format';
@@ -46,12 +47,23 @@ export default function Recipes() {
       <Screen>
         {header}
         <Text style={type.secondary}>
-          {tr(
-            'Ideas for your next meal that add what would still be useful today. Available with ZestWell Pro.',
-            'Idejas nākamajai maltītei, kas papildina to, kas šodien vēl noderētu. Pieejamas ar ZestWell Pro.',
-          )}
+          {tr('Ideas for your next meal, worked out from what you have eaten today.', 'Idejas nākamajai maltītei, izrēķinātas no tā, ko šodien jau esi ēdis.')}
         </Text>
-        <Button label={tr('Learn about Pro', 'Uzzināt par Pro')} onPress={() => router.push('/me/pro')} />
+        <View style={styles.offer}>
+          <ProBadge />
+          {[
+            tr('Three recipes at a time that add what would still be useful today', 'Trīs receptes uzreiz, kas papildina to, kas šodien vēl noderētu'),
+            tr(`They follow your food preferences: ${loc(DIET_LABEL[me.data.preferences.diet])}`, `Ievēro tavus ēšanas paradumus: ${loc(DIET_LABEL[me.data.preferences.diet])}`),
+            tr('Ingredients, steps and nutrition for each one', 'Sastāvdaļas, soļi un uzturvērtība katrai'),
+            tr('Add a recipe as a meal with one tap', 'Pievieno recepti kā maltīti ar vienu pieskārienu'),
+          ].map((t) => (
+            <View key={t} style={{ flexDirection: 'row', gap: 10 }}>
+              <Icon name="check" color={colors.accentText} size={18} />
+              <Text style={styles.offerText}>{t}</Text>
+            </View>
+          ))}
+        </View>
+        <Button label={tr('Get recipes with Pro', 'Saņemt receptes ar Pro')} onPress={() => router.push('/me/pro')} />
       </Screen>
     );
   }
@@ -144,6 +156,8 @@ function RecipeCard({ recipe, date }: { recipe: Recipe; date: string }) {
 }
 
 const styles = themed(() => StyleSheet.create({
+  offer: { backgroundColor: colors.accentSoft, borderRadius: 20, padding: 18, gap: 12, alignItems: 'flex-start' },
+  offerText: { flex: 1, fontFamily: fonts.body, fontSize: 15, lineHeight: 22, color: colors.ink },
   h1: { fontFamily: fonts.heading, fontSize: 28, lineHeight: 32, color: colors.ink, letterSpacing: -0.8 },
   card: { padding: 18, gap: 12 },
   head: { flexDirection: 'row', alignItems: 'center', gap: 8 },

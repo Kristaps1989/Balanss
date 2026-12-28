@@ -57,7 +57,7 @@ ${table(
 <ul>
 <li><b>Photo analysis</b>: a photo of the meal or the fridge, or the description you typed.</li>
 <li><b>Tips, questions, summaries, recipes</b>: only if you agree in the app: the day's numbers against the targets (food, steps, sleep), your bedtime and sleep window, averages and patterns of the last 28 days, the foods you log most often and favourites, foods at home, sex, the chosen tone, eating habits, your answers to weekly questions and your ratings of earlier tips. Activities you add yourself are not sent.</li>
-<li><b>Leisure ideas</b>: the city you chose and the type of search. The web search is carried out by Anthropic.</li>
+<li><b>Leisure ideas</b>: the city you chose and the type of search. Cinema films and events are first looked up by our own server in public schedules, and nothing about you is sent to those sites. When a web search is needed, it is carried out by Anthropic.</li>
 </ul>
 <p>We <b>never send</b> your name, e-mail or your personality test answers and results. Only the tone chosen from them is sent (for example, “gentle, no pressure”). Under Anthropic's commercial terms, API data is not used to train models.</p>
 <p>In the app (Me → AI and privacy) you can switch <b>AI personalisation</b> on or off at any time. It is off until you agree. While it is off, tips, questions and reminders are built from ready-made templates on our server. Photo analysis and the leisure search still use AI, because these features do not work without it; you can simply not use them.</p>

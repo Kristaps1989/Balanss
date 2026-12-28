@@ -1,3 +1,4 @@
+import Anthropic from '@anthropic-ai/sdk';
 import pino from 'pino';
 import { afterAll, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest';
 
@@ -92,6 +93,7 @@ describe('Claude leisure engine (stubbed client)', () => {
       .mockResolvedValueOnce({
         model: 'claude-opus-5-5',
         stop_reason: 'pause_turn',
+        container: { id: 'container_1', expires_at: '2026-10-02T16:00:00Z' },
         content: [{ type: 'web_search_tool_result', tool_use_id: 't1', content: [{ type: 'web_search_result', url: 'https://kino.lv/filma/a-2026', title: 'Kino', encrypted_content: 'x', page_age: null }] }],
         usage,
       })
@@ -120,16 +122,27 @@ describe('Claude leisure engine (stubbed client)', () => {
     expect(res.items.map((i) => i.title)).toEqual(['A']);
 
     const first = create.mock.calls[0]![0];
-    expect(first.tools[0]).toMatchObject({ type: 'web_search_20260209', name: 'web_search', user_location: { type: 'approximate', city: 'Rīga', country: 'LV', timezone: 'Europe/Riga' } });
+    expect(first.tools[0]).toMatchObject({ type: 'web_search_20260209', name: 'web_search', user_location: { type: 'approximate', city: 'Rīga', timezone: 'Europe/Riga' } });
+    expect(first.tools[0].user_location).not.toHaveProperty('country'); // refused by the API for unsupported countries
     expect(first.fallbacks).toBe('default');
     // The paused turn is sent back as-is to resume (no extra "continue" message).
     const second = create.mock.calls[1]![0];
     expect(second.messages).toHaveLength(2);
     expect(second.messages[1].role).toBe('assistant');
+    expect(first).not.toHaveProperty('container');
+    expect(second.container).toBe('container_1'); // resumed where its filtering code ran
     // Extraction is a structured-output call that sees the search URLs.
     const third = create.mock.calls[2]![0];
     expect(third.output_config.format).toBeDefined();
     expect(JSON.stringify(third.messages)).toContain('https://kino.lv/filma/a-2026');
+  });
+
+  it('retries once with the plain search tool when the API refuses the request', async () => {
+    const refused = new Anthropic.BadRequestError(400, { type: 'error', error: { type: 'invalid_request_error', message: 'tool not supported' } }, 'tool not supported', new Headers());
+    create.mockRejectedValueOnce(refused).mockResolvedValueOnce({ model: 'm', stop_reason: 'end_turn', content: [], usage });
+    const res = await claudeLeisureEngine(client, 'claude-opus-5-5').suggest(cinemaQ, log);
+    expect(create.mock.calls.map((c) => c[0].tools[0].type)).toEqual(['web_search_20260209', 'web_search_20250305']);
+    expect(res.live).toBe(false);
   });
 
   it('falls back to timeless ideas (never invented events) when search fails', async () => {

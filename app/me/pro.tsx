@@ -43,8 +43,10 @@ export default function Pro() {
     }
   };
 
+  // The comparison is only true for our list prices; a store in another currency has its own.
+  const listPrices = /49\b/.test(price('year')) && /€/.test(price('year')) && /5[.,]99/.test(price('month'));
   const plans: { id: PlanId; name: string; sub: string }[] = [
-    { id: 'year', name: tr('Yearly', 'Gada'), sub: tr('Pay once a year', 'Maksā reizi gadā') },
+    { id: 'year', name: tr('Yearly', 'Gada'), sub: listPrices ? tr('About €4.08 a month, 32% less', 'Apmēram €4,08 mēnesī, par 32\u00a0% mazāk') : tr('Pay once a year', 'Maksā reizi gadā') },
     { id: 'month', name: tr('Monthly', 'Mēneša'), sub: tr('Pay month by month', 'Maksā pa mēnesim') },
   ];
 
@@ -59,8 +61,8 @@ export default function Pro() {
         </Text>
         <Text style={[type.secondary, { fontSize: 16, lineHeight: 23 }]}>
           {tr(
-            'The free version is complete on its own. Pro is for when you want to photograph every meal and get more ideas.',
-            'Bezmaksas versija ir pilnvērtīga. Pro — ja gribi fotografēt katru maltīti un saņemt vairāk ideju.',
+            'See what works in your week, photograph every meal and always know what to cook next. The free version stays free.',
+            'Uzzini, kas tavā nedēļā strādā, fotografē katru maltīti un vienmēr zini, ko pagatavot. Bezmaksas versija paliek bez maksas.',
           )}
         </Text>
       </View>

@@ -3,7 +3,7 @@ import { afterAll, beforeAll, beforeEach, describe, expect, it } from 'vitest';
 
 import type { NutritionStats, Tip, WeeklyQuestion } from '../../shared/api';
 import { addDays, mondayOf } from '../../shared/dates';
-import { insights, tips, users, weeklyQuestions } from '../src/db/schema';
+import { healthDays, insights, tips, users, weeklyQuestions } from '../src/db/schema';
 import { localNow, zonedTime } from '../src/lib/time';
 import { ILZE_EMAIL, seedIlze } from '../src/seed-data';
 import { clearGeneratedCopy } from '../src/services/copy';
@@ -46,7 +46,7 @@ describe('tips', () => {
     expect(today.id).toBe(third.id);
   });
 
-  it('writes the tip again after a meal is logged, unless it was accepted', async () => {
+  it('writes the tip again after a meal is logged, from the new numbers', async () => {
     const before = (await call({ method: 'GET', url: `/v1/tips/today?date=${SUNDAY}` })).json() as Tip;
     const per100g = { kcal: 165, proteinG: 31, carbsG: 0, fatG: 3.6, fibreG: 0, calciumMg: 15 };
     const meal = { date: SUNDAY, type: 'dinner', eatenAt: '2026-09-27T19:00:00+03:00', source: 'text', items: [{ name: 'Vistas fileja', grams: 150, per100g }] };
@@ -56,10 +56,67 @@ describe('tips', () => {
     expect(after.body).not.toBe(before.body);
     // Nothing new since: the same tip again.
     expect(((await call({ method: 'GET', url: `/v1/tips/today?date=${SUNDAY}` })).json() as Tip).id).toBe(after.id);
-    // An accepted tip stays, even after another meal.
-    await call({ method: 'POST', url: `/v1/tips/${after.id}/accept` });
-    await call({ method: 'POST', url: '/v1/meals', payload: { ...meal, type: 'snack' } });
-    expect(((await call({ method: 'GET', url: `/v1/tips/today?date=${SUNDAY}` })).json() as Tip).id).toBe(after.id);
+  });
+
+  describe('once the tip is done, the focus moves on', () => {
+    const today = async () => (await call({ method: 'GET', url: `/v1/tips/today?date=${SUNDAY}` })).json() as Tip;
+    const row = async (id: string) => (await db.select().from(tips).where(eq(tips.id, id)))[0]!;
+    /** The tip on screen, about the given subject. */
+    const showing = async (angle: Tip['angle']) => {
+      const t = await today();
+      await db.update(tips).set({ angle }).where(eq(tips.id, t.id));
+      return t;
+    };
+    const water = (ml: number) => call({ method: 'POST', url: '/v1/water', payload: { date: SUNDAY, ml } });
+
+    it('water: after the glass, a different subject; the tip is kept as followed', async () => {
+      const t = await showing('water');
+      await water(100);
+      expect((await today()).id).toBe(t.id); // not a glass yet
+      await water(150);
+      const next = await today();
+      expect(next.id).not.toBe(t.id);
+      expect(next.angle).not.toBe('water');
+      expect(next.accepted).toBe(false);
+      expect(await row(t.id)).toMatchObject({ accepted: true, dismissed: false });
+      expect((await today()).id).toBe(next.id);
+    });
+    it('never says the targets are met when they are not, whatever was dismissed', async () => {
+      for (let i = 0; i < 9; i++) {
+        const t = (await call({ method: 'POST', url: `/v1/tips/next?date=${SUNDAY}` })).json() as Tip;
+        expect(t.body).not.toMatch(/mērķi ir izpildīti/);
+      }
+    });
+    it('water drunk does not touch a tip about something else', async () => {
+      const t = await showing('protein');
+      await water(500);
+      expect((await today()).id).toBe(t.id);
+    });
+    it('steps: when the target is reached, or after a walk once accepted', async () => {
+      const t = await showing('steps');
+      const base = (await row(t.id)).baseSteps!;
+      const walk = (steps: number) => db.update(healthDays).set({ steps }).where(eq(healthDays.date, SUNDAY));
+      await walk(base + 1000);
+      expect((await today()).id).toBe(t.id);
+      await call({ method: 'POST', url: `/v1/tips/${t.id}/accept` });
+      const next = await today();
+      expect(next.id).not.toBe(t.id);
+      expect(next.angle).not.toBe('steps');
+      await db.update(tips).set({ angle: 'steps' }).where(eq(tips.id, next.id));
+      await walk(20_000);
+      expect((await today()).id).not.toBe(next.id);
+    });
+    it('food: an accepted tip stays until the next meal', async () => {
+      const t = await showing('protein');
+      await call({ method: 'POST', url: `/v1/tips/${t.id}/accept` });
+      expect((await today()).id).toBe(t.id);
+      const per100g = { kcal: 165, proteinG: 31, carbsG: 0, fatG: 3.6, fibreG: 0, calciumMg: 15 };
+      await call({ method: 'POST', url: '/v1/meals', payload: { date: SUNDAY, type: 'dinner', eatenAt: '2026-09-27T19:00:00+03:00', source: 'text', items: [{ name: 'Vistas fileja', grams: 150, per100g }] } });
+      const next = await today();
+      expect(next.id).not.toBe(t.id);
+      expect(next.angle).not.toBe('protein');
+      expect((await row(t.id)).accepted).toBe(true);
+    });
   });
 
   it('accepts a tip', async () => {

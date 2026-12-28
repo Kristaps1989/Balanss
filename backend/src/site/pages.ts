@@ -262,7 +262,7 @@ ${table(
 <ul>
 <li><b>Foto analīze</b>: maltītes vai ledusskapja foto, vai tevis ierakstītais apraksts.</li>
 <li><b>Padomi, jautājumi, kopsavilkumi, receptes</b>: tikai tad, ja lietotnē tam piekrīti: dienas skaitļi pret mērķiem (uzturs, soļi, miegs), gulētiešanas laiks un miega logs, pēdējo 28 dienu vidējie rādītāji un paradumi, biežāk ierakstītie un iecienītie produkti, produkti mājās, dzimums, izvēlētais tonis, ēšanas paradumi, atbildes uz nedēļas jautājumiem un iepriekšējo padomu vērtējumi. Aktivitātes, ko pievieno pats, netiek sūtītas.</li>
-<li><b>Brīvā laika idejas</b>: tava izvēlētā pilsēta un meklējuma veids. Meklēšanu tīmeklī veic Anthropic.</li>
+<li><b>Brīvā laika idejas</b>: tava izvēlētā pilsēta un meklējuma veids. Kino filmas un pasākumus vispirms publiskos sarakstos sameklē mūsu serveris, un šīm vietnēm par tevi nekas netiek sūtīts. Ja vajadzīga meklēšana tīmeklī, to veic Anthropic.</li>
 </ul>
 <p>Mēs <b>nekad nesūtām</b> tavu vārdu, e-pastu vai personības testa atbildes un rezultātus. Tiek nosūtīts tikai no tiem izvēlētais tonis (piemēram, “maigi, bez spiediena”). Saskaņā ar Anthropic komerciālajiem noteikumiem API dati netiek izmantoti modeļu apmācībai.</p>
 <p>Lietotnē (Es → AI un privātums) vari jebkurā brīdī ieslēgt vai izslēgt <b>AI personalizāciju</b>. Kamēr neesi piekritis, tā ir izslēgta. Kad tā ir izslēgta, padomi, jautājumi un atgādinājumi tiek veidoti no gataviem šabloniem mūsu serverī. Foto analīze un brīvā laika meklēšana joprojām izmanto AI, jo bez tā šīs funkcijas nedarbojas; vari tās vienkārši neizmantot.</p>

@@ -63,6 +63,9 @@ const N = (kcal: number, proteinG: number, carbsG: number, fatG: number, fibreG:
   fibreG,
 });
 
+/** Water logged when each tip was written (the server keeps this with the tip). */
+const tipWater = new Map<string, number>();
+
 type StoredMeal = Omit<Meal, 'totals' | 'items'> & { items: CreateMealRequest['items'] };
 
 interface State {
@@ -754,8 +757,11 @@ export class MockApi implements Api {
     await delay(300);
     const s = S();
     const existing = [...s.tips].reverse().find((t) => t.date === date);
-    if (existing) return existing;
-    const t = makeTip(date, 0);
+    const drunk = existing?.angle === 'water' && (s.water[date] ?? 0) >= (tipWater.get(existing.id) ?? 0) + 250;
+    if (existing && !drunk) return existing;
+    if (existing) existing.accepted = true;
+    const t = makeTip(date, s.tips.filter((x) => x.date === date).length);
+    tipWater.set(t.id, s.water[date] ?? 0);
     s.tips.push(t);
     return t;
   };
@@ -764,6 +770,7 @@ export class MockApi implements Api {
     const s = S();
     const n = s.tips.filter((t) => t.date === date).length;
     const t = makeTip(date, n);
+    tipWater.set(t.id, s.water[date] ?? 0);
     s.tips.push(t);
     return t;
   };
@@ -816,6 +823,16 @@ export class MockApi implements Api {
     s.tips = s.tips.filter((t) => t.id !== tipId);
   };
   reportAi: Api['reportAi'] = async () => {};
+  weeklyPreview: Api['weeklyPreview'] = async (date) => {
+    const m = MOCK_SUMMARY(date);
+    return {
+      periodStart: m.periodStart,
+      periodEnd: m.periodEnd,
+      stats: m.stats,
+      patterns: 4,
+      first: { kind: 'bedtime_in_window', polarity: 'positive', fact: '5 no 7 naktīm gulētiešana bija miega logā.', strength: 0.8 },
+    };
+  };
   weeklySummary: Api['weeklySummary'] = async (date) => {
     const s = S();
     if (s.me.plan !== 'pro') throw new ApiError(402, 'pro_required', 'Pro required');

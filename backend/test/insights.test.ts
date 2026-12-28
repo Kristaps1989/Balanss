@@ -1,7 +1,7 @@
 import { and, eq } from 'drizzle-orm';
 import { afterAll, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest';
 
-import type { Day, Me, Meal, RecipesResponse, Tip, WeeklyQuestion, WeeklySummary } from '../../shared/api';
+import type { Day, Me, Meal, RecipesResponse, Tip, WeeklyQuestion, WeeklyPreview, WeeklySummary } from '../../shared/api';
 import { anthropicAi } from '../src/ai';
 import type { ClaudeClient } from '../src/ai/claude';
 import { preferenceViolation } from '../src/ai/recipes';
@@ -237,6 +237,13 @@ describe('weekly summary and recipes (Pro)', () => {
       expect(res.statusCode).toBe(402);
       expect(res.json().error.code).toBe('pro_required');
     }
+  });
+
+  it('the free plan gets a preview of the week: its numbers, one pattern and how many there are', async () => {
+    const p = (await call({ method: 'GET', url: `/v1/insights/weekly/preview?date=${TODAY}` })).json() as WeeklyPreview;
+    expect(p).toMatchObject({ periodStart: '2026-09-20', periodEnd: '2026-09-26', patterns: 7, stats: { avgProteinG: 103, daysLogged: 7 } });
+    expect(p.first).toMatchObject({ kind: 'consistency', polarity: 'positive' });
+    expect(Object.keys(p).sort()).toEqual(['first', 'patterns', 'periodEnd', 'periodStart', 'stats']);
   });
 
   it('weekly summary: findings, stats, 2–3 observations, cached per date', async () => {

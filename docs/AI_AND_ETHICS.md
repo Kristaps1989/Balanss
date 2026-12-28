@@ -68,6 +68,7 @@ If anything goes wrong — network, refusal, invalid output or a rule violation 
 - With no current list, ideas stay optional ("ja tas ir mājās", plus two ordinary alternatives). A tip never reads like a shopping list.
 
 **Free time (Brīvais laiks).**
+- Cinema films and events are first read from real listings: public cinema schedules and ticket pages (`backend/src/listings/`). No AI takes part, and nothing about the user is sent to those sites. The AI search below is used only when the listings have no answer, and for Go3 and books.
 - Claude uses the web search tool, with the user's chosen city as an approximate location. We use no GPS and send no personal data, only the city and the choices (kind, genre, cinema/Go3, today/weekend).
 - A second step turns the search notes into structured items.
 - The server then checks every item:
