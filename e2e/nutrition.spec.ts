@@ -12,18 +12,18 @@ test('home shows the seeded sample day', async ({ page }) => {
   await signIn(page, 'ilze@piemers.lv');
   const home = page.getByTestId('home');
   await expect(home).toBeVisible();
-  // One hero number: what is left today; the eaten total sits under the ring.
-  await expect(page.getByTestId('kcal-hero')).toHaveText('270');
-  await expect(home.getByText('kcal vēl šodien')).toBeVisible();
-  await expect(page.getByTestId('kcal-line')).toHaveText('1 480 no 1 750 kcal');
+  // Three equal rings: food, water, sleep.
+  await expect(page.getByTestId('kcal-value')).toHaveText('1 480');
+  await expect(home.getByText('no 1 750 kcal')).toBeVisible();
+  await expect(page.getByTestId('sleep-total')).toHaveText('6 h 40');
+  await expect(page.getByTestId('kcal-left')).toHaveText('Vēl 270 kcal šodien');
   await expect(home.getByText('68 / 110 g')).toBeVisible();
   // The day view keeps three macros; fibre and calcium are on Uzturs.
   await expect(home.getByLabel(/^Olbaltumvielas: 68 \/ 110 g/)).toBeVisible();
   // Neutral fact, never a streak.
   await expect(page.getByTestId('week-logged')).toHaveText(/^Šonedēļ maltītes pierakstītas \d no 7 dienām$/);
   await expect(page.getByTestId('water-total')).toContainText('1,2 l');
-  await expect(home.getByText('6 430')).toBeVisible();
-  await expect(home.getByText('6 h 40 min')).toBeVisible();
+  await expect(page.getByTestId('steps-row')).toContainText('6 430 no 8 000');
   await expect(home.getByText('Dati no Health Connect').first()).toBeVisible();
 
   // Water: one tap adds a glass, and it persists

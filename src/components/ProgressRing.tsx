@@ -54,7 +54,7 @@ function useEased(target: number, enabled: boolean) {
   return enabled ? shown : target;
 }
 
-/** Thin rounded ring (one per screen: kcal on Šodiena). */
+/** Thin rounded ring (food, water and sleep on Šodiena). */
 export function ProgressRing({ size, stroke, progress, color, trackColor = colors.track, animate = false, children }: Props) {
   const r = (size - stroke) / 2;
   const c = 2 * Math.PI * r;

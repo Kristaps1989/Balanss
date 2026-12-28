@@ -1,9 +1,9 @@
 import { useMutation, useQueryClient } from '@tanstack/react-query';
 import { router, type Href } from 'expo-router';
-import { Image, Pressable, StyleSheet, Text, View } from 'react-native';
+import { Image, Pressable, StyleSheet, Text, useWindowDimensions, View } from 'react-native';
 
-import { api, type Day, type Meal, type Me, type Progress, type Tip, type TipFocus, type ToneStyle, type WeeklyQuestion } from '@/api';
-import { keys, useDay, useMe, useTip, useWeeklyQuestion, useWeeklySummary } from '@/api/hooks';
+import { api, type Day, type Meal, type Me, type Progress, type Tip, type TipFocus, type ToneStyle, type WeeklyPreview, type WeeklyQuestion } from '@/api';
+import { keys, useDay, useMe, useTip, useWeeklyPreview, useWeeklyQuestion, useWeeklySummary } from '@/api/hooks';
 import { AiLabel, AiReport } from '@/components/AiLabel';
 import { Avatar } from '@/components/Avatar';
 import { Button } from '@/components/Button';
@@ -13,9 +13,10 @@ import { IconButton } from '@/components/Header';
 import { Icon, type IconName } from '@/components/Icon';
 import { ProgressBar } from '@/components/ProgressBar';
 import { ProgressRing } from '@/components/ProgressRing';
+import { ProBadge, ProCard, useSnooze } from '@/components/ProCard';
 import { Screen } from '@/components/Screen';
 import { ErrorState, Loading } from '@/components/States';
-import { duration, formatNumber, greeting, itemList, litres, longDate, syncedAgo, timeOf } from '@/lib/format';
+import { duration, formatNumber, greeting, itemList, litres, longDate, plural, syncedAgo, timeOf } from '@/lib/format';
 import { getLang, loc, tr } from '@/lib/i18n';
 import { GLASS_ML, useAddWater } from '@/lib/mutations';
 import { useHealthRefresh } from '@/lib/services';
@@ -40,15 +41,17 @@ const SOURCE_LABEL = {
 
 /**
  * Šodiena: one question answered at a glance — how is today going?
- * One hero number (kcal left), thin bars, one focus for the day, then the
- * meals and three one-line rows. Everything else is one tap down.
+ * Food, water and sleep as three equal rings, one focus for the day, then food
+ * in more detail, steps and the meals. Everything else is one tap down.
  */
 export default function HomeScreen() {
   const date = useToday();
   const me = useMe();
   const day = useDay(date);
   const hr = useHealthRefresh(day.refetch);
-  if (day.isPending || me.isPending) return <Loading />;
+  // Loaded together with the day, so the offer at the top does not push the ring down later.
+  const week = useWeeklyPreview(date, me.data?.plan !== 'pro');
+  if (day.isPending || me.isPending || week.isLoading) return <Loading />;
   if (day.isError || !me.data) return <ErrorState onRetry={() => day.refetch()} />;
   return <HomeContent date={date} me={me.data} day={day.data} refreshing={hr.refreshing} onRefresh={hr.refresh} />;
 }
@@ -59,6 +62,12 @@ function HomeContent({ date, me, day, refreshing, onRefresh }: { date: string; m
   const pro = me.plan === 'pro';
   const tip = useTip(date);
   const focus = tip.data?.angle ?? null;
+  // The weekly summary is offered at the top once there is something real to show, and lower down
+  // until then. After "Not now" it waits a week as a plain row; in care mode nothing is sold.
+  const free = !pro && !day.care.active;
+  const week = useWeeklyPreview(date, free);
+  const { snoozed, snooze } = useSnooze('week');
+  const offer = !free || snoozed !== false || !week.data ? null : week.data.patterns > 0 ? 'top' : 'soon';
 
   return (
     <Screen refreshing={refreshing} onRefresh={onRefresh} testID="home" gap={22}>
@@ -75,19 +84,40 @@ function HomeContent({ date, me, day, refreshing, onRefresh }: { date: string; m
 
       {day.care.active && <CareCard />}
 
-      <TodayCard day={day} focus={focus} />
+      {offer === 'top' && <WeekOffer preview={week.data!} onDismiss={snooze} />}
+
+      <Rings date={date} day={day} sleepTarget={me.targets.sleepMin} focus={focus} />
 
       <TipCard date={date} tip={tip.data} pending={tip.isPending} updating={tip.isFetching} tone={me.tone} />
 
-      <RowsCard date={date} day={day} focus={focus} />
+      <FoodDetails day={day} focus={focus} />
+
+      <StepsRow day={day} focus={focus} />
+
+      {offer === 'soon' && (
+        <ProCard
+          testID="week-offer"
+          kicker={tr('Weekly summary', 'Nedēļas kopsavilkums')}
+          title={tr('See what works in your week', 'Uzzini, kas tavā nedēļā strādā')}
+          text={tr('Your first patterns appear after about five days of entries.', 'Pirmās likumsakarības parādās pēc apmēram piecām dienām ar ierakstiem.')}
+          cta={tr('What you will get', 'Ko tu saņemsi')}
+          href="/summary"
+          onDismiss={snooze}
+          label={tr('Weekly AI summary, Pro', 'Nedēļas AI kopsavilkums, Pro')}
+        />
+      )}
 
       <MealsSection meals={day.meals} />
 
       <WeeklyQuestionCard date={date} />
 
       <View style={styles.more}>
-        <SummaryRow date={date} pro={pro} />
-        <View style={styles.rowDivider} />
+        {(pro || (offer === null && !day.care.active)) && (
+          <>
+            <SummaryRow date={date} pro={pro} />
+            <View style={styles.rowDivider} />
+          </>
+        )}
         <LeisureRow />
       </View>
 
@@ -105,41 +135,142 @@ function HomeContent({ date, me, day, refreshing, onRefresh }: { date: string; m
 
 // ---------------------------------------------------------------- hero
 
-function TodayCard({ day, focus }: { day: Day; focus: TipFocus | null }) {
+/**
+ * Food, water and sleep side by side, the same size: what there is, out of what, and one thing to do.
+ * No target is shown for food in care mode.
+ */
+function Rings({ date, day, sleepTarget, focus }: { date: string; day: Day; sleepTarget: number; focus: TipFocus | null }) {
+  const water = useAddWater(date);
+  const { width } = useWindowDimensions();
+  const size = Math.min(124, Math.floor((width - 2 * space.screen - 2 * RING_GAP) / 3));
+  const { kcal, waterMl: w } = day.nutrition;
+  const care = day.care.active;
+  const sleep = day.sleep;
+  const connected = !!day.movement.source && day.movement.source !== 'manual' && day.movement.source !== 'phone';
+  const openFood = () => router.navigate({ pathname: '/nutrition', params: { today: String(Date.now()) } });
+  const addWater = () => water.mutate(GLASS_ML);
+  const openSleep = () => (sleep || connected ? router.navigate('/sleep') : router.push('/me/devices'));
+  return (
+    <View style={styles.rings}>
+      <RingColumn
+        size={size}
+        name={tr('Food', 'Uzturs')}
+        focused={focus === 'protein' || focus === 'fibre' || focus === 'meals'}
+        value={formatNumber(kcal.value)}
+        valueTestID="kcal-value"
+        of={care ? 'kcal' : tr(`of ${formatNumber(kcal.target)} kcal`, `no ${formatNumber(kcal.target)} kcal`)}
+        progress={kcal.value / kcal.target}
+        color={colors.kcal}
+        track={colors.kcalTrack}
+        onPress={openFood}
+        role="link"
+        label={care ? tr(`Food: ${formatNumber(kcal.value)} kcal`, `Uzturs: ${formatNumber(kcal.value)} kcal`) : tr(`Food: ${formatNumber(kcal.value)} of ${formatNumber(kcal.target)} kcal`, `Uzturs: ${formatNumber(kcal.value)} no ${formatNumber(kcal.target)} kcal`)}
+        testID="kcal-ring"
+        action={{ text: tr('+ Add', '+ Pievienot'), label: tr('Add food', 'Pievienot ēdienu'), onPress: () => router.push('/food-add'), testID: 'ring-add-food' }}
+      />
+      <RingColumn
+        size={size}
+        name={tr('Water', 'Ūdens')}
+        focused={focus === 'water'}
+        value={litres(w.value)}
+        valueTestID="water-total"
+        of={tr(`of ${litres(w.target)}`, `no ${litres(w.target)}`)}
+        progress={w.value / w.target}
+        color={colors.water}
+        track={colors.waterSoft}
+        onPress={addWater}
+        role="button"
+        label={tr(`Water: ${litres(w.value)} of ${litres(w.target)}. Add ${GLASS_ML} ml`, `Ūdens: ${litres(w.value)} no ${litres(w.target)}. Pievienot ${GLASS_ML} ml`)}
+        action={{ text: `+ ${GLASS_ML} ml`, label: tr(`Add a glass of water, ${GLASS_ML} ml`, `Pievienot glāzi ūdens, ${GLASS_ML} ml`), onPress: addWater, testID: 'water-add' }}
+      />
+      <RingColumn
+        size={size}
+        name={tr('Sleep', 'Miegs')}
+        focused={focus === 'sleep'}
+        value={sleep ? `${Math.floor(sleep.totalMin / 60)} h ${String(sleep.totalMin % 60).padStart(2, '0')}` : '–'}
+        valueTestID="sleep-total"
+        of={sleep ? tr(`of ${shortHours(sleepTarget)}`, `no ${shortHours(sleepTarget)}`) : tr('no data yet', 'vēl nav datu')}
+        progress={sleep ? sleep.totalMin / sleepTarget : 0}
+        color={colors.sleepRem}
+        track={colors.sleepSoft}
+        onPress={openSleep}
+        role="link"
+        label={sleep ? tr(`Sleep last night: ${duration(sleep.totalMin)}`, `Miegs šonakt: ${duration(sleep.totalMin)}`) : tr('Sleep: no data yet', 'Miegs: vēl nav datu')}
+        action={
+          sleep?.window
+            ? { text: tr(`Bed ${sleep.window.start}`, `Gulēt ${sleep.window.start}`), label: tr(`Your sleep window tonight starts at ${sleep.window.start}`, `Tavs miega logs šovakar sākas ${sleep.window.start}`), onPress: openSleep, testID: 'ring-sleep' }
+            : sleep || connected
+              ? { text: tr('Details', 'Skatīt'), label: tr('Open Sleep', 'Atvērt Miegu'), onPress: openSleep, testID: 'ring-sleep' }
+              : { text: tr('Connect', 'Savienot'), label: tr('Connect a watch to see your sleep', 'Savienot pulksteni, lai redzētu miegu'), onPress: openSleep, testID: 'ring-sleep' }
+        }
+      />
+    </View>
+  );
+}
+
+const RING_GAP = 14;
+
+/** 480 → "8 h", 450 → "7 h 30". */
+const shortHours = (min: number) => `${Math.floor(min / 60)} h${min % 60 ? ` ${String(min % 60).padStart(2, '0')}` : ''}`;
+
+function RingColumn({ size, name, focused, value, valueTestID, of, progress, color, track, onPress, role, label, testID, action }: { size: number; name: string; focused: boolean; value: string; valueTestID: string; of: string; progress: number; color: string; track: string; onPress: () => void; role: 'button' | 'link'; label: string; testID?: string; action: { text: string; label: string; onPress: () => void; testID: string } }) {
+  return (
+    <View style={[styles.ringCol, { width: size }]}>
+      <Pressable
+        onPress={onPress}
+        accessibilityRole={role}
+        accessibilityLabel={`${label}${focused ? tr(", today's focus", ', šodienas fokuss') : ''}`}
+        testID={testID}
+        style={({ pressed }) => [styles.ringTap, pressed && { opacity: 0.8 }]}>
+        <Text style={[styles.ringName, focused && styles.ringNameFocus]} numberOfLines={1}>
+          {name}
+        </Text>
+        <ProgressRing size={size} stroke={7} progress={progress} color={color} trackColor={track} animate>
+          <View style={{ width: size - 26, alignItems: 'center' }}>
+            <Text style={styles.ringValue} numberOfLines={1} adjustsFontSizeToFit minimumFontScale={0.7} maxFontSizeMultiplier={1.15} testID={valueTestID}>
+              {value}
+            </Text>
+            <Text style={styles.ringOf} numberOfLines={1} adjustsFontSizeToFit minimumFontScale={0.75} maxFontSizeMultiplier={1.15}>
+              {of}
+            </Text>
+          </View>
+        </ProgressRing>
+      </Pressable>
+      <Pressable
+        onPress={action.onPress}
+        accessibilityRole="button"
+        accessibilityLabel={action.label}
+        testID={action.testID}
+        style={({ pressed }) => [styles.ringAction, pressed && { opacity: 0.7 }]}>
+        <Text style={styles.ringActionText} numberOfLines={1} adjustsFontSizeToFit minimumFontScale={0.8} maxFontSizeMultiplier={1.15}>
+          {action.text}
+        </Text>
+      </Pressable>
+    </View>
+  );
+}
+
+/** Food in one more line: what is left, and the three macros. Fibre and calcium live on Uzturs. */
+function FoodDetails({ day, focus }: { day: Day; focus: TipFocus | null }) {
   const n = day.nutrition;
   const left = Math.round(n.kcal.target - n.kcal.value);
   const care = day.care.active;
-  const hero = care || left < 0 ? formatNumber(n.kcal.value) : formatNumber(left);
-  const heroCaption = care ? tr('Eaten today', 'Šodien apēsts') : left < 0 ? tr('kcal today', 'kcal šodien') : tr('kcal left today', 'kcal vēl šodien');
   return (
-    <View style={styles.today}>
-      {/* The ring and the line under it open "How is my target worked out?" (not in care mode). */}
-      <Pressable
-        onPress={() => router.push('/targets')}
-        disabled={care}
-        accessibilityRole="button"
-        accessibilityHint={tr('Shows how your daily target is worked out', 'Parāda, kā aprēķināts tavs dienas mērķis')}
-        testID="kcal-ring"
-        style={({ pressed }) => [{ alignItems: 'center', gap: 8 }, pressed && { opacity: 0.85 }]}>
-        <ProgressRing size={232} stroke={7} progress={n.kcal.value / n.kcal.target} color={colors.kcal} trackColor={colors.kcalTrack} animate>
-          <Text style={type.hero} testID="kcal-hero">
-            {hero}
-          </Text>
-          <Text style={styles.heroCaption}>{heroCaption}</Text>
-        </ProgressRing>
-        <Text style={styles.eaten} testID="kcal-line">
+    <View style={styles.food}>
+      <View style={styles.foodHead}>
+        <Text style={[type.section, { flexShrink: 1 }]} testID="kcal-left">
           {care
             ? tr('What matters most: regular meals and plenty of rest.', 'Galvenais — regulāras maltītes un pietiekami daudz atpūtas.')
-            : tr(`${formatNumber(n.kcal.value)} of ${formatNumber(n.kcal.target)} kcal`, `${formatNumber(n.kcal.value)} no ${formatNumber(n.kcal.target)} kcal`)}
+            : left < 0
+              ? tr(`${formatNumber(n.kcal.value)} kcal today`, `${formatNumber(n.kcal.value)} kcal šodien`)
+              : tr(`${formatNumber(left)} kcal left today`, `Vēl ${formatNumber(left)} kcal šodien`)}
         </Text>
         {!care && (
-          <View style={styles.why}>
-            <Icon name="info" color={colors.accentText} size={16} />
+          <Pressable onPress={() => router.push('/targets')} accessibilityRole="link" accessibilityHint={tr('Shows how your daily target is worked out', 'Parāda, kā aprēķināts tavs dienas mērķis')} hitSlop={8} style={styles.link} testID="why-target">
             <Text style={type.link}>{tr('Why this target?', 'Kāpēc tāds mērķis?')}</Text>
-          </View>
+          </Pressable>
         )}
-      </Pressable>
-      {/* Fibre and calcium live on Uzturs; the day view keeps the three macros, which open it. */}
+      </View>
       <View style={styles.macros}>
         <Macro label={tr('Protein', 'Olbaltumvielas')} short={tr('Protein', 'Olbaltumv.')} p={n.proteinG} color={colors.protein} track={colors.proteinTrack} focused={focus === 'protein'} />
         <Macro label={tr('Carbs', 'Ogļhidrāti')} p={n.carbsG} color={colors.carbs} track={colors.carbsTrack} />
@@ -336,105 +467,23 @@ function MealRow({ meal }: { meal: Meal }) {
 
 // ---------------------------------------------------------------- one-line rows
 
-function RowsCard({ date, day, focus }: { date: string; day: Day; focus: TipFocus | null }) {
-  const water = useAddWater(date);
-  const w = day.nutrition.waterMl;
+function StepsRow({ day, focus }: { day: Day; focus: TipFocus | null }) {
   const steps = day.movement.steps;
   return (
-    <View style={styles.tiles}>
-      <Tile
-        icon="drop"
-        color={colors.water}
-        title={tr('Water', 'Ūdens')}
-        value={litres(w.value)}
-        valueTestID="water-total"
-        sub={`+ ${GLASS_ML} ml`}
-        subColor={colors.waterDeep}
-        focused={focus === 'water'}
-        onPress={() => water.mutate(GLASS_ML)}
-        role="button"
-        label={tr(`Water: ${litres(w.value)} of ${litres(w.target)}. Add ${GLASS_ML} ml`, `Ūdens: ${litres(w.value)} no ${litres(w.target)}. Pievienot ${GLASS_ML} ml`)}
-        testID="water-add"
-      />
-      <Tile
-        icon="movement"
-        color={colors.steps}
-        title={tr('Steps', 'Soļi')}
-        value={formatNumber(steps.value)}
-        sub={tr(`of ${formatNumber(steps.target)}`, `no ${formatNumber(steps.target)}`)}
-        focused={focus === 'steps'}
-        onPress={() => router.navigate('/movement')}
-        role="link"
-        label={tr(`Steps: ${formatNumber(steps.value)} of ${formatNumber(steps.target)}`, `Soļi: ${formatNumber(steps.value)} no ${formatNumber(steps.target)}`)}
-      />
-      <Tile
-        icon="sleep"
-        color={colors.sleepRem}
-        title={tr('Sleep', 'Miegs')}
-        value={day.sleep ? duration(day.sleep.totalMin) : '—'}
-        sub={day.sleep ? tr('last night', 'šonakt') : tr('no data yet', 'vēl nav datu')}
-        focused={focus === 'sleep'}
-        onPress={() => router.navigate('/sleep')}
-        role="link"
-        label={day.sleep ? tr(`Sleep: ${duration(day.sleep.totalMin)}`, `Miegs: ${duration(day.sleep.totalMin)}`) : tr('Sleep: no data yet', 'Miegs: vēl nav datu')}
-      />
-    </View>
-  );
-}
-
-/** One of the three day tiles. The whole tile is the touch target; water adds a glass in one tap. */
-function Tile({
-  icon,
-  color,
-  title,
-  value,
-  valueTestID,
-  sub,
-  subColor,
-  focused,
-  onPress,
-  role,
-  label,
-  testID,
-}: {
-  icon: IconName;
-  color: string;
-  title: string;
-  value: string;
-  valueTestID?: string;
-  sub: string;
-  subColor?: string;
-  focused?: boolean;
-  onPress: () => void;
-  role: 'button' | 'link';
-  label: string;
-  testID?: string;
-}) {
-  return (
     <Pressable
-      onPress={onPress}
-      accessibilityRole={role}
-      accessibilityLabel={label}
-      testID={testID}
-      style={({ pressed }) => [styles.tile, focused && styles.tileFocus, pressed && { opacity: 0.8 }]}>
-      <View style={styles.tileHead}>
-        <Icon name={icon} color={color} size={18} />
-        <Text style={styles.tileTitle}>{title}</Text>
+      onPress={() => router.navigate('/movement')}
+      accessibilityRole="link"
+      accessibilityLabel={tr(`Steps: ${formatNumber(steps.value)} of ${formatNumber(steps.target)}`, `Soļi: ${formatNumber(steps.value)} no ${formatNumber(steps.target)}`) + (focus === 'steps' ? tr(", today's focus", ', šodienas fokuss') : '')}
+      testID="steps-row"
+      style={({ pressed }) => [styles.steps, pressed && { opacity: 0.8 }]}>
+      <RowIcon icon="movement" color={colors.steps} />
+      <View style={{ flex: 1, gap: 8 }}>
+        <View style={styles.stepsHead}>
+          <Text style={styles.rowTitle}>{tr('Steps', 'Soļi')}</Text>
+          <Text style={styles.rowMeta}>{tr(`${formatNumber(steps.value)} of ${formatNumber(steps.target)}`, `${formatNumber(steps.value)} no ${formatNumber(steps.target)}`)}</Text>
+        </View>
+        <ProgressBar progress={steps.value / steps.target} color={colors.steps} trackColor={colors.track} height={3} />
       </View>
-      {/* A trailing "min" is set small, so "6 h 40 min" fits a third of the screen. */}
-      <Text style={styles.tileValue} numberOfLines={1} adjustsFontSizeToFit minimumFontScale={0.75} testID={valueTestID}>
-        {/\smin$/.test(value) ? (
-          <>
-            {value.slice(0, -4)}
-            <Text style={styles.tileUnit}> min</Text>
-          </>
-        ) : (
-          value
-        )}
-      </Text>
-      <Text style={[styles.tileSub, subColor ? { color: subColor, fontFamily: fonts.bodySemi } : null]} numberOfLines={1}>
-        {sub}
-      </Text>
     </Pressable>
   );
 }
@@ -460,11 +509,31 @@ function SectionHeader({ title, link, href }: { title: string; link: string; hre
 
 // ---------------------------------------------------------------- below the fold
 
+/** The offer at the top: one true thing about this user's week, and how much more there is. */
+function WeekOffer({ preview, onDismiss }: { preview: WeeklyPreview; onDismiss: () => void }) {
+  const more = preview.patterns - 1;
+  return (
+    <ProCard
+      testID="week-offer"
+      kicker={tr('Your week', 'Tava nedēļa')}
+      title={preview.first!.fact}
+      cta={
+        more > 0
+          ? tr(`See ${more} more ${plural(more, 'pattern', 'patterns')}`, `Skatīt vēl ${more} ${plural(more, 'likumsakarību', 'likumsakarības')}`)
+          : tr('See your week', 'Skatīt savu nedēļu')
+      }
+      href="/summary"
+      onDismiss={onDismiss}
+      label={tr('Weekly AI summary, Pro', 'Nedēļas AI kopsavilkums, Pro')}
+    />
+  );
+}
+
 function SummaryRow({ date, pro }: { date: string; pro: boolean }) {
   const summary = useWeeklySummary(date, pro);
   return (
     <Pressable
-      onPress={() => router.push(pro ? '/summary' : '/me/pro')}
+      onPress={() => router.push('/summary')}
       accessibilityRole="button"
       accessibilityLabel={pro ? tr('Weekly summary', 'Nedēļas kopsavilkums') : tr('Weekly AI summary, Pro', 'Nedēļas AI kopsavilkums, Pro')}
       style={({ pressed }) => [styles.row, pressed && { opacity: 0.8 }]}>
@@ -479,7 +548,7 @@ function SummaryRow({ date, pro }: { date: string; pro: boolean }) {
           <Text style={styles.rowMeta}>{tr('What is working and one small next step', 'Kas strādā un viens mazs nākamais solis')}</Text>
         )}
       </View>
-      {pro ? <Icon name="chevron" color={colors.caption} size={20} /> : <Text style={styles.proBadge}>PRO</Text>}
+      {pro ? <Icon name="chevron" color={colors.caption} size={20} /> : <ProBadge />}
     </Pressable>
   );
 }
@@ -575,11 +644,20 @@ const styles = themed(() =>
     header: { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', paddingHorizontal: 2, paddingTop: 4 },
     date: { fontFamily: fonts.bodySemi, fontSize: 14, lineHeight: 18, color: colors.caption },
 
-    // The ring sits straight on the screen background: no card around the main number.
-    today: { alignItems: 'center', gap: 14, paddingTop: 6 },
-    heroCaption: { fontFamily: fonts.bodyMedium, fontSize: 14, color: colors.text2 },
-    eaten: { fontFamily: fonts.body, fontSize: 15, lineHeight: 21, color: colors.text2, textAlign: 'center' },
-    why: { flexDirection: 'row', alignItems: 'center', gap: 6, minHeight: 44, marginTop: -8 },
+    // The rings sit straight on the screen background: no card around the main numbers.
+    rings: { flexDirection: 'row', justifyContent: 'space-between', gap: RING_GAP, paddingTop: 2 },
+    ringCol: { alignItems: 'center', gap: 10 },
+    ringTap: { alignItems: 'center', gap: 10 },
+    ringName: { fontFamily: fonts.bodySemi, fontSize: 15, lineHeight: 20, color: colors.text2 },
+    ringNameFocus: { color: colors.ink, fontFamily: fonts.bodyBold },
+    ringValue: { fontFamily: fonts.light, fontSize: 27, lineHeight: 34, letterSpacing: -0.8, color: colors.ink },
+    ringOf: { fontFamily: fonts.body, fontSize: 12, lineHeight: 16, color: colors.text2 },
+    ringAction: { alignSelf: 'stretch', height: 44, borderRadius: 22, alignItems: 'center', justifyContent: 'center', paddingHorizontal: 8, backgroundColor: colors.chip },
+    ringActionText: { fontFamily: fonts.bodySemi, fontSize: 14, color: colors.ink },
+    food: { gap: 4 },
+    foodHead: { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', gap: 12, paddingHorizontal: 2 },
+    steps: { flexDirection: 'row', alignItems: 'center', gap: 14, backgroundColor: colors.card, borderRadius: radius.card, padding: space.lg },
+    stepsHead: { flexDirection: 'row', alignItems: 'baseline', justifyContent: 'space-between', gap: 8 },
     macros: { flexDirection: 'row', gap: 16, alignSelf: 'stretch', paddingTop: 10, paddingHorizontal: 2 },
     macro: { flex: 1, gap: 4 },
     macroLabel: { fontFamily: fonts.body, fontSize: 13, color: colors.text2 },
@@ -587,14 +665,6 @@ const styles = themed(() =>
     macroValue: { fontFamily: fonts.bodySemi, fontSize: 16, lineHeight: 22, color: colors.ink, marginBottom: 4 },
     dot: { width: 8, height: 8, borderRadius: 4 },
 
-    tiles: { flexDirection: 'row', gap: 10 },
-    tile: { flex: 1, minHeight: 104, backgroundColor: colors.card, borderRadius: 22, padding: 14, gap: 2 },
-    tileFocus: { backgroundColor: colors.accentSoft },
-    tileHead: { flexDirection: 'row', alignItems: 'center', gap: 6, marginBottom: 8 },
-    tileTitle: { fontFamily: fonts.bodyMedium, fontSize: 13, color: colors.text2 },
-    tileValue: { fontFamily: fonts.bodySemi, fontSize: 20, lineHeight: 26, color: colors.ink, letterSpacing: -0.5 },
-    tileUnit: { fontFamily: fonts.bodyMedium, fontSize: 13, letterSpacing: 0, color: colors.text2 },
-    tileSub: { fontFamily: fonts.body, fontSize: 12, lineHeight: 16, color: colors.caption },
 
     tip: { backgroundColor: colors.lime, borderRadius: radius.card, padding: space.card, gap: 10 },
     tipHead: { flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center', flexWrap: 'wrap', gap: 6 },
@@ -626,16 +696,6 @@ const styles = themed(() =>
 
     more: { backgroundColor: colors.card, borderRadius: radius.card, paddingHorizontal: space.lg, paddingVertical: 4 },
     cardKicker: { fontFamily: fonts.bodyBold, fontSize: 13, color: colors.accentDeep },
-    proBadge: {
-      fontFamily: fonts.bodyBold,
-      fontSize: 11,
-      color: colors.onInk,
-      backgroundColor: colors.ink,
-      paddingHorizontal: 8,
-      paddingVertical: 3,
-      borderRadius: 8,
-      overflow: 'hidden',
-    },
     basedOn: { fontFamily: fonts.body, fontSize: 13, lineHeight: 18, color: colors.text2 },
     question: { fontFamily: fonts.bodySemi, fontSize: 17, lineHeight: 24, color: colors.ink },
     reply: { fontFamily: fonts.body, fontSize: 15, lineHeight: 22, color: colors.ink },

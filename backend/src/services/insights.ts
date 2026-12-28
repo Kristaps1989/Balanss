@@ -1,7 +1,7 @@
 import { and, asc, eq } from 'drizzle-orm';
 import type { FastifyBaseLogger } from 'fastify';
 
-import type { Meal, MealType, Nutrients, Recipe, RecipesResponse, WeeklySummary } from '../../../shared/api';
+import type { Meal, MealType, Nutrients, Recipe, RecipesResponse, WeeklyPreview, WeeklySummary } from '../../../shared/api';
 import { addDays, mondayOf } from '../../../shared/dates';
 import { pick } from '../../../shared/i18n';
 import { mealTypeForTime } from '../../../shared/nutrition';
@@ -72,6 +72,16 @@ export async function getWeeklySummary(deps: AppDeps, user: UserRow, date: strin
     .values({ userId: user.id, week, date, summary, findings: summary.findings })
     .onConflictDoNothing();
   return summary;
+}
+
+/** What the free plan sees of the week: its own numbers and one real pattern, worked out without AI. */
+export async function getWeeklyPreview(deps: AppDeps, user: UserRow, date: string): Promise<WeeklyPreview> {
+  const care = await careFor(deps.db, user, date);
+  const input = await loadAnalysisInput(deps.db, user, date, care);
+  // No offers in care mode.
+  const findings = care.active ? [] : analyze(input);
+  const first = findings.find((f) => f.polarity === 'positive') ?? findings[0];
+  return { periodStart: addDays(input.end, -6), periodEnd: input.end, stats: periodStats(input), patterns: findings.length, first: first ? publicFinding(first) : null };
 }
 
 // ---------------------------------------------------------------- recipes (Pro)

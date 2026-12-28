@@ -27,6 +27,10 @@ test('free plan allows 3 photo analyses a day, Pro removes the limit', async ({ 
   for (let i = 0; i < 3; i++) {
     await analyse();
     await expect(page.getByTestId('see-result')).toBeVisible({ timeout: 30_000 });
+    if (i === 1) {
+      await page.goto('/nutrition/camera');
+      await expect(page.getByTestId('last-photo-offer')).toBeVisible();
+    }
   }
   await page.goto('/nutrition/camera');
   await expect(page.getByTestId('quota-label')).toContainText('atlikušas 0 no 3');

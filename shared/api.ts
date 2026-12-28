@@ -285,6 +285,17 @@ export interface WeeklySummary {
   generatedAt: string;
 }
 
+/** GET /insights/weekly/preview?date — for everyone: the week in numbers and how many patterns the summary covers. No AI. */
+export interface WeeklyPreview {
+  periodStart: string;
+  periodEnd: string;
+  stats: WeeklySummary['stats'];
+  /** How many patterns were found; 0 in care mode or with too little data. */
+  patterns: number;
+  /** One of them in full, a positive one if there is any. */
+  first: Finding | null;
+}
+
 /** GET /recipes?date — Pro: meal ideas that fit what is left of today's targets and the preferences. */
 export interface Recipe {
   id: string;
@@ -644,6 +655,7 @@ export interface ApiErrorBody {
  * POST   /tips/:id/report             TipReportRequest        → { ok: true }   (hides the tip, next one is generated)
  * POST   /ai-reports                  { kind, reason }        → { ok: true }   (any other AI content)
  * GET    /insights/weekly?date        (Pro; 402 pro_required) → WeeklySummary
+ * GET    /insights/weekly/preview?date                        → WeeklyPreview  (all plans)
  * GET    /recipes?date                (Pro; 402 pro_required) → RecipesResponse
  *
  * GET    /pantry                                              → Pantry

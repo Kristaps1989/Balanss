@@ -50,7 +50,7 @@ test('synced Health Connect data appears for a new user', async ({ page, request
   await signIn(page, email);
   const home = page.getByTestId('home');
   await expect(home.getByText('9 120')).toBeVisible();
-  await expect(home.getByText('7 h 30 min')).toBeVisible();
+  await expect(page.getByTestId('sleep-total')).toHaveText('7 h 30');
 });
 
 test('manual activity and weight are saved', async ({ page }) => {

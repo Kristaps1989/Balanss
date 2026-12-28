@@ -823,6 +823,16 @@ export class MockApi implements Api {
     s.tips = s.tips.filter((t) => t.id !== tipId);
   };
   reportAi: Api['reportAi'] = async () => {};
+  weeklyPreview: Api['weeklyPreview'] = async (date) => {
+    const m = MOCK_SUMMARY(date);
+    return {
+      periodStart: m.periodStart,
+      periodEnd: m.periodEnd,
+      stats: m.stats,
+      patterns: 4,
+      first: { kind: 'bedtime_in_window', polarity: 'positive', fact: '5 no 7 naktīm gulētiešana bija miega logā.', strength: 0.8 },
+    };
+  };
   weeklySummary: Api['weeklySummary'] = async (date) => {
     const s = S();
     if (s.me.plan !== 'pro') throw new ApiError(402, 'pro_required', 'Pro required');

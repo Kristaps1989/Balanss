@@ -203,6 +203,7 @@ export class HttpApi implements Api {
   reportAi: Api['reportAi'] = async (kind, reason) => {
     await this.post('/ai-reports', { kind, reason });
   };
+  weeklyPreview: Api['weeklyPreview'] = (date) => this.get(`/insights/weekly/preview?date=${date}`);
   weeklySummary: Api['weeklySummary'] = (date) => this.get(`/insights/weekly?date=${date}`);
   recipes: Api['recipes'] = (date) => this.get(`/recipes?date=${date}`);
   logRecipe: Api['logRecipe'] = (id, date) => this.post(`/recipes/${encodeURIComponent(id)}/log`, { date });

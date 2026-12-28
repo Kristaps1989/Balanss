@@ -161,6 +161,11 @@ export default function CameraScreen() {
           <ModeTab label={tr('Photo', 'Foto')} on={mode === 'photo'} onPress={() => { setMessage(null); setMode('photo'); }} />
           <ModeTab label={tr('Text', 'Teksts')} on={false} onPress={() => router.replace('/food-add')} />
         </View>
+        {left === 1 && mode === 'photo' && (
+          <Pressable onPress={() => router.push('/me/pro')} accessibilityRole="button" style={styles.more} testID="last-photo-offer">
+            <Text style={styles.moreText}>{tr('Last free photo today · unlimited with Pro', 'Pēdējais bezmaksas foto šodien · ar Pro bez limita')}</Text>
+          </Pressable>
+        )}
         <View style={styles.controls}>
           <Pressable
             onPress={pickFromGallery}
@@ -235,6 +240,8 @@ const styles = themed(() => StyleSheet.create({
   gallery: { width: 52, height: 52, borderRadius: 14, backgroundColor: '#3A3530', alignItems: 'center', justifyContent: 'center' },
   shutter: { width: 82, height: 82, borderRadius: 41, borderWidth: 4, borderColor: colors.white, alignItems: 'center', justifyContent: 'center' },
   shutterInner: { width: 64, height: 64, borderRadius: 32, backgroundColor: colors.white },
-  proLink: { height: 56, paddingHorizontal: 18, borderRadius: 28, backgroundColor: colors.accent, justifyContent: 'center' },
-  proText: { fontFamily: fonts.bodyBold, fontSize: 15, color: colors.white },
+  proLink: { height: 56, paddingHorizontal: 18, borderRadius: 28, backgroundColor: colors.lime, justifyContent: 'center' },
+  proText: { fontFamily: fonts.bodyBold, fontSize: 15, color: colors.onLime },
+  more: { alignSelf: 'center', minHeight: 44, justifyContent: 'center', paddingHorizontal: 16 },
+  moreText: { fontFamily: fonts.bodyBold, fontSize: 14, color: colors.lime },
 }));
