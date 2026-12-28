@@ -1,6 +1,6 @@
 import { expect, test } from '@playwright/test';
 
-import { API, apiToken, signIn, today, uniqueEmail } from './helpers';
+import { API, apiToken, signIn, today, uniqueEmail, saved } from './helpers';
 
 test('movement and sleep screens show seeded device data', async ({ page }) => {
   await signIn(page, 'ilze@piemers.lv');
@@ -18,7 +18,7 @@ test('movement and sleep screens show seeded device data', async ({ page }) => {
   await expect(sl.getByText('Hei, miega logs tuvojas')).toBeVisible();
   await expect(sl.getByText('Tēja bez kofeīna')).toBeVisible();
   // Lead time changes the wind-down timeline and persists
-  await page.getByRole('radio', { name: '30 min pirms' }).click();
+  await saved(page, () => page.getByRole('radio', { name: '30 min pirms' }).click());
   // With a 30 min lead the tea step (22:30) falls before the nudge and is dropped
   await expect(sl.getByText('Tēja bez kofeīna')).toHaveCount(0);
   await expect(sl.getByText('Nomierināšanās')).toBeVisible();
