@@ -1,6 +1,6 @@
 import { expect, test } from '@playwright/test';
 
-import { signIn, uniqueEmail } from './helpers';
+import { saved, signIn, uniqueEmail } from './helpers';
 
 test('settings persist: tone, reminders, goals', async ({ page }) => {
   await signIn(page, 'ilze@piemers.lv');
@@ -9,25 +9,25 @@ test('settings persist: tone, reminders, goals', async ({ page }) => {
   await expect(me.getByText('Plānotāja ar maigu pieeju').first()).toBeVisible();
 
   // Neutral tone toggle
-  await page.getByTestId('neutral-toggle').click();
+  await saved(page, () => page.getByTestId('neutral-toggle').click());
   await expect(page.getByTestId('neutral-toggle')).toHaveAttribute('aria-checked', 'true');
   await page.reload();
   await expect(page.getByTestId('neutral-toggle')).toHaveAttribute('aria-checked', 'true');
-  await page.getByTestId('neutral-toggle').click();
+  await saved(page, () => page.getByTestId('neutral-toggle').click());
 
   // Reminders
   const move = page.getByTestId('reminder-move');
   const was = await move.getAttribute('aria-checked');
-  await move.click();
+  await saved(page, () => move.click());
   await page.reload();
   await expect(page.getByTestId('reminder-move')).not.toHaveAttribute('aria-checked', was ?? '');
-  await page.getByTestId('reminder-move').click();
+  await saved(page, () => page.getByTestId('reminder-move').click());
 
   // Tone picker
   await page.getByRole('button', { name: 'Tie paši dati, cits tonis' }).click();
-  await page.getByRole('radio', { name: /Dažādība un jaunais/ }).click();
+  await saved(page, () => page.getByRole('radio', { name: /Dažādība un jaunais/ }).click());
   await expect(page.getByRole('radio', { name: /Dažādība un jaunais/ })).toHaveAttribute('aria-checked', 'true');
-  await page.getByRole('radio', { name: /Pēc mana profila/ }).click();
+  await saved(page, () => page.getByRole('radio', { name: /Pēc mana profila/ }).click());
 });
 
 test('export my data and delete the account', async ({ page, request }) => {

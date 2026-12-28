@@ -1,6 +1,6 @@
 import { expect, test, type APIRequestContext, type Page } from '@playwright/test';
 
-import { API, apiToken, signIn, today, uniqueEmail } from './helpers';
+import { API, apiToken, saved, signIn, today, uniqueEmail } from './helpers';
 
 test.describe.configure({ mode: 'serial' });
 
@@ -48,7 +48,7 @@ test('Pro: recipes respect a vegan diet and can be logged as a meal', async ({ p
     await signIn(page, 'ilze@piemers.lv');
     await page.getByRole('button', { name: 'Mans profils' }).click();
     await page.getByRole('button', { name: 'Mainīt' }).first().click();
-    await page.getByRole('radio', { name: /Vegāns/ }).click();
+    await saved(page, () => page.getByRole('radio', { name: /Vegāns/ }).click());
     await expect(page.getByRole('radio', { name: /Vegāns/ })).toHaveAttribute('aria-checked', 'true');
 
     await page.goto('/nutrition/recipes');
@@ -144,7 +144,7 @@ test('AI personalization can be switched off and on', async ({ page }) => {
   await page.getByRole('button', { name: 'Mans profils' }).click();
   const toggle = page.getByTestId('me-ai-toggle');
   await expect(toggle).toHaveAttribute('aria-checked', 'true');
-  await toggle.click();
+  await saved(page, () => toggle.click());
   await page.reload();
   await expect(page.getByTestId('me-ai-toggle')).toHaveAttribute('aria-checked', 'false');
   await page.getByRole('button', { name: /Kā darbojas AI/ }).click();

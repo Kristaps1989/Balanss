@@ -7,7 +7,7 @@
  * (one APK for 32-bit and 64-bit ARM phones; signed with the private upload key via
  * android/keystore.properties, never the debug key).
  *
- * Publish the GitHub Release only once this version is live on zestwell.app. If CI failed on main,
+ * Publish the GitHub Release only once this version is live on zestwell.app (check the page itself). If CI failed on main,
  * Railway skipped the deployment, and a follow-up that touches only tests will not start it again:
  * the follow-up has to change something under backend/ or shared/ (docs/RAILWAY.md).
  */
