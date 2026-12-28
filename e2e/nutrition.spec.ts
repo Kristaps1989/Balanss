@@ -35,9 +35,10 @@ test('home shows the seeded sample day', async ({ page }) => {
 
   // Tip actions
   await expect(page.getByTestId('tip-card')).toBeVisible();
-  const before = await page.getByTestId('tip-card').innerText();
+  // Compare the tip's own text: the card also changes while the button says "Meklēju…", before the new tip is there.
+  const before = await page.getByTestId('tip-body').innerText();
   await page.getByRole('button', { name: 'Cits ieteikums' }).click();
-  await expect.poll(async () => page.getByTestId('tip-card').innerText()).not.toBe(before);
+  await expect(page.getByTestId('tip-body')).not.toHaveText(before);
   // One action per tip ("+250 ml" on a water tip, else "Labi, pamēģināšu"), and the tone it is written in.
   await expect(page.getByTestId('tip-tone')).toHaveText(/^Tavā stilā: /);
   const card = page.getByTestId('tip-card');
