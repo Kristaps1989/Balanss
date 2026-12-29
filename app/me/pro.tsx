@@ -1,15 +1,17 @@
 import { useQuery } from '@tanstack/react-query';
-import { router } from 'expo-router';
+import { router, type Href } from 'expo-router';
 import { useState } from 'react';
 import { Linking, Pressable, StyleSheet, Text, View } from 'react-native';
 
-import { useMe } from '@/api/hooks';
+import { api } from '@/api';
+import { useMe, useMeMutation } from '@/api/hooks';
 import { Button } from '@/components/Button';
 import { IconButton } from '@/components/Header';
-import { Icon } from '@/components/Icon';
+import { Icon, type IconName } from '@/components/Icon';
 import { Screen } from '@/components/Screen';
 import { billingAvailable, loadOffers, purchase, restore, type PlanId } from '@/lib/billing';
 import { tr } from '@/lib/i18n';
+import { shortDate } from '@/lib/report';
 import { colors, fonts, radius, type, themed } from '@/theme';
 
 /** ZestWell Pro (prototype: Pro.dc.html). */
@@ -22,6 +24,30 @@ export default function Pro() {
   const [msg, setMsg] = useState<string | null>(null);
   const price = (id: PlanId) => offers.data?.find((o) => o.id === id)?.price ?? (id === 'year' ? tr('€49/year', '€49/gadā') : tr('€5.99/month', '€5,99/mēn.'));
   const isPro = me.data?.plan === 'pro';
+  const test = me.data?.proTest;
+  const tryPro = useMeMutation(api.setProTest);
+  const benefits: { icon: IconName; title: string; text: string; href: Href }[] = [
+    {
+      icon: 'trend',
+      title: tr('Your report', 'Tavs pārskats'),
+      text: tr('7 and 30 days: averages against your targets, the foods you eat most and what is easy to add.', '7 un 30 dienas: vidējie rādītāji pret mērķiem, biežākie produkti un ko viegli pievienot.'),
+      href: '/summary',
+    },
+    {
+      icon: 'nutrition',
+      title: tr('Recipes for today', 'Receptes šodienai'),
+      text: tr('Three ideas that fit what you have eaten so far and your food preferences.', 'Trīs idejas, kas der tam, ko šodien jau esi ēdis, un taviem ēšanas paradumiem.'),
+      href: '/recipes',
+    },
+    {
+      icon: 'camera',
+      title: tr('Photograph every meal', 'Fotografē katru maltīti'),
+      text: test?.until
+        ? tr('Up to 30 photo analyses a day during the test.', 'Izmēģinājumā līdz 30 foto analīzēm dienā.')
+        : tr('No daily limit on photo analyses.', 'Foto analīzes bez dienas limita.'),
+      href: '/nutrition/camera',
+    },
+  ];
 
   const buy = async () => {
     setBusy(true);
@@ -60,58 +86,95 @@ export default function Pro() {
           ZestWell Pro
         </Text>
         <Text style={[type.secondary, { fontSize: 16, lineHeight: 23 }]}>
-          {tr(
-            'See what works in your week, photograph every meal and always know what to cook next. The free version stays free.',
-            'Uzzini, kas tavā nedēļā strādā, fotografē katru maltīti un vienmēr zini, ko pagatavot. Bezmaksas versija paliek bez maksas.',
-          )}
+          {isPro
+            ? tr('Everything Pro gives you, in one place.', 'Viss, ko dod Pro, vienuviet.')
+            : tr(
+                'Your own entries turned into answers: what works, what is easy to add and what to cook next.',
+                'Tavi ieraksti pārvērsti atbildēs: kas strādā, ko viegli pievienot un ko pagatavot tālāk.',
+              )}
         </Text>
       </View>
-      <View style={{ flexDirection: 'row', gap: 10 }}>
-        <View style={[styles.col, { backgroundColor: colors.card }]}>
-          <Text style={[styles.colTitle, { color: colors.text2 }]}>{tr('Free', 'Bezmaksas')}</Text>
-          {[tr('3 photo analyses a day', '3 foto analīzes dienā'), tr('Device sync', 'Ierīču sinhronizācija'), tr('Tips in your style', 'Ieteikumi tavā stilā')].map((t) => (
-            <Feature key={t} text={t} color={colors.moveDeep} />
-          ))}
-        </View>
-        <View style={[styles.col, { backgroundColor: colors.accentSoft, borderColor: colors.accent, borderWidth: 1.5 }]}>
-          <Text style={[styles.colTitle, { color: colors.accentDeep }]}>Pro</Text>
-          {[tr('Unlimited photos', 'Foto bez limita'), tr('Weekly AI summary', 'Nedēļas AI kopsavilkums'), tr('Recipes for your goal', 'Receptes tavam mērķim')].map((t) => (
-            <Feature key={t} text={t} color={colors.accentText} />
-          ))}
-        </View>
+      <View style={styles.benefits}>
+        {benefits.map((b, i) => {
+          const row = (
+            <>
+              <View style={styles.benefitIcon}>
+                <Icon name={b.icon} color={colors.accentText} size={22} />
+              </View>
+              <View style={{ flex: 1, gap: 2 }}>
+                <Text style={styles.benefitTitle}>{b.title}</Text>
+                <Text style={styles.benefitText}>{b.text}</Text>
+              </View>
+              {isPro && <Icon name="chevron" color={colors.caption} size={20} />}
+            </>
+          );
+          const style = [styles.benefit, i > 0 && styles.benefitLine];
+          return isPro ? (
+            <Pressable key={b.title} onPress={() => router.push(b.href)} accessibilityRole="button" accessibilityLabel={b.title} style={({ pressed }) => [...style, pressed && { opacity: 0.7 }]}>
+              {row}
+            </Pressable>
+          ) : (
+            <View key={b.title} style={style}>
+              {row}
+            </View>
+          );
+        })}
       </View>
+      {!isPro && (
+        <Text style={type.secondary}>
+          {tr(
+            'The free version stays free: 3 photo analyses a day, meals as text, device sync and daily tips in your style.',
+            'Bezmaksas versija paliek bez maksas: 3 foto analīzes dienā, maltītes ar tekstu, ierīču sinhronizācija un dienas ieteikumi tavā stilā.',
+          )}
+        </Text>
+      )}
       {isPro ? (
         <View style={styles.active}>
           <Icon name="check" color={colors.moveDeep} />
-          <Text style={styles.activeText}>{tr('You have ZestWell Pro. Thank you!', 'Tev ir ZestWell Pro. Paldies!')}</Text>
+          <Text style={styles.activeText}>
+            {test?.until
+              ? tr(`Pro is on as a free test until ${shortDate(test.until)} Switch it off under Me.`, `Pro ir ieslēgts bezmaksas izmēģinājumā līdz ${shortDate(test.until)} Izslēgt vari sadaļā Es.`)
+              : tr('You have ZestWell Pro. Thank you!', 'Tev ir ZestWell Pro. Paldies!')}
+          </Text>
         </View>
       ) : (
-        <View style={{ gap: 10 }} accessibilityRole="radiogroup" accessibilityLabel={tr('Plan', 'Plāns')}>
-          {plans.map((p) => {
-            const on = plan === p.id;
-            return (
-              <Pressable
-                key={p.id}
-                onPress={() => setPlan(p.id)}
-                accessibilityRole="radio"
-                aria-checked={on}
-                style={[styles.plan, { borderColor: on ? colors.accent : colors.inputBorder }]}>
-                <View style={[styles.radio, { borderColor: on ? colors.accent : colors.inputBorder, backgroundColor: on ? colors.accent : colors.card }]} />
-                <View style={{ flex: 1, gap: 2 }}>
-                  <Text style={styles.planName}>{p.name}</Text>
-                  <Text style={type.secondary}>{p.sub}</Text>
-                </View>
-                <Text style={styles.price}>{price(p.id)}</Text>
-              </Pressable>
-            );
-          })}
+        <View style={{ gap: 10 }}>
+          {!billingAvailable && test?.available && (
+            <>
+              <Button label={tr('Try Pro free for 30 days', 'Izmēģināt Pro 30 dienas bez maksas')} onPress={() => tryPro.mutate(true)} loading={tryPro.isPending} testID="pro-try" />
+              <Text style={[type.caption, { textAlign: 'center' }]}>
+                {tr('No card and no payment. It ends by itself.', 'Bez kartes un maksājuma. Beidzas automātiski.')}
+              </Text>
+              <Text style={[type.section, { marginTop: 8 }]}>{tr('Prices once payments start', 'Cenas, kad sāksies maksājumi')}</Text>
+            </>
+          )}
+          <View style={{ gap: 10 }} accessibilityRole="radiogroup" accessibilityLabel={tr('Plan', 'Plāns')}>
+            {plans.map((p) => {
+              const on = plan === p.id;
+              return (
+                <Pressable
+                  key={p.id}
+                  onPress={() => setPlan(p.id)}
+                  accessibilityRole="radio"
+                  aria-checked={on}
+                  style={[styles.plan, { borderColor: on ? colors.accent : colors.inputBorder }]}>
+                  <View style={[styles.radio, { borderColor: on ? colors.accent : colors.inputBorder, backgroundColor: on ? colors.accent : colors.card }]} />
+                  <View style={{ flex: 1, gap: 2 }}>
+                    <Text style={styles.planName}>{p.name}</Text>
+                    <Text style={type.secondary}>{p.sub}</Text>
+                  </View>
+                  <Text style={styles.price}>{price(p.id)}</Text>
+                </Pressable>
+              );
+            })}
+          </View>
         </View>
       )}
       <View style={{ flexGrow: 1 }} />
       {!isPro && (
         <View style={{ gap: 6 }}>
           {msg && <Text style={styles.msg}>{msg}</Text>}
-          <Button
+          {(billingAvailable || !test?.available) && <Button
             label={
               billingAvailable
                 ? plan === 'year'
@@ -122,7 +185,7 @@ export default function Pro() {
             onPress={buy}
             loading={busy}
             disabled={!billingAvailable}
-          />
+          />}
           <Button label={tr('Maybe later', 'Varbūt vēlāk')} variant="ghost" size="md" onPress={() => router.back()} />
           {billingAvailable && (
             <Button label={tr('Restore purchases', 'Atjaunot pirkumus')} variant="ghost" size="sm" onPress={() => restore(userId).then(() => me.refetch())} />
@@ -144,25 +207,19 @@ export default function Pro() {
   );
 }
 
-function Feature({ text, color }: { text: string; color: string }) {
-  return (
-    <View style={{ flexDirection: 'row', gap: 6 }}>
-      <Icon name="check" color={color} size={18} />
-      <Text style={styles.feature}>{text}</Text>
-    </View>
-  );
-}
-
 const styles = themed(() => StyleSheet.create({
   h1: { fontFamily: fonts.heading, fontSize: 32, lineHeight: 36, color: colors.ink, letterSpacing: -1.0 },
-  col: { flex: 1, borderRadius: radius.option, padding: 14, gap: 10 },
-  colTitle: { fontFamily: fonts.bodyBold, fontSize: 14 },
-  feature: { flex: 1, fontFamily: fonts.body, fontSize: 14, lineHeight: 19, color: colors.ink },
+  benefits: { borderRadius: radius.card, backgroundColor: colors.accentSoft, borderWidth: 1.5, borderColor: colors.accent, paddingHorizontal: 16 },
+  benefit: { flexDirection: 'row', alignItems: 'center', gap: 14, paddingVertical: 14 },
+  benefitLine: { borderTopWidth: 1, borderTopColor: colors.divider },
+  benefitIcon: { width: 40, height: 40, borderRadius: 12, backgroundColor: colors.card, alignItems: 'center', justifyContent: 'center' },
+  benefitTitle: { fontFamily: fonts.bodyBold, fontSize: 16, color: colors.ink },
+  benefitText: { fontFamily: fonts.body, fontSize: 14, lineHeight: 20, color: colors.text2 },
   plan: { minHeight: 68, borderRadius: radius.option, paddingVertical: 12, paddingHorizontal: 16, flexDirection: 'row', alignItems: 'center', gap: 14, backgroundColor: colors.card, borderWidth: 1.5 },
   radio: { width: 22, height: 22, borderRadius: 11, borderWidth: 2 },
   planName: { fontFamily: fonts.bodyBold, fontSize: 16, color: colors.ink },
   price: { fontFamily: fonts.number, fontSize: 18, color: colors.ink },
   msg: { fontFamily: fonts.bodySemi, fontSize: 14, color: colors.text2, textAlign: 'center' },
   active: { flexDirection: 'row', alignItems: 'center', gap: 10, borderRadius: 16, backgroundColor: colors.moveSoft, padding: 14 },
-  activeText: { fontFamily: fonts.bodySemi, fontSize: 15, color: colors.moveDeep },
+  activeText: { flex: 1, fontFamily: fonts.bodySemi, fontSize: 15, color: colors.moveDeep },
 }));

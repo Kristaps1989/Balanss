@@ -159,6 +159,7 @@ export class HttpApi implements Api {
   };
   quota: Api['quota'] = () => this.get('/me/quota');
   updatePreferences: Api['updatePreferences'] = (p) => this.put('/me/preferences', p);
+  setProTest: Api['setProTest'] = (enabled) => this.put('/me/pro-test', { enabled });
   setAiPersonalization: Api['setAiPersonalization'] = (enabled) => this.put('/me/ai', { enabled });
 
   day: Api['day'] = (date) => this.get(`/days/${date}`);
@@ -205,6 +206,7 @@ export class HttpApi implements Api {
   };
   weeklyPreview: Api['weeklyPreview'] = (date) => this.get(`/insights/weekly/preview?date=${date}`);
   weeklySummary: Api['weeklySummary'] = (date) => this.get(`/insights/weekly?date=${date}`);
+  report: Api['report'] = (date, days) => this.get(`/insights/report?date=${date}&days=${days}`);
   recipes: Api['recipes'] = (date) => this.get(`/recipes?date=${date}`);
   logRecipe: Api['logRecipe'] = (id, date) => this.post(`/recipes/${encodeURIComponent(id)}/log`, { date });
   weeklyQuestion: Api['weeklyQuestion'] = (date) => this.get(`/weekly-question?date=${date}`);

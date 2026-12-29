@@ -20,6 +20,7 @@ Two stages. Our code does the analysis; the AI only phrases what the code found.
    | Push reminders | sleep window, water, meals | all |
    | Trends comment | Uzturs → Tendences | all |
    | Weekly summary: observations, one small suggestion, one question to reflect on | Šodiena → Nedēļas kopsavilkums | Pro |
+   | 7 and 30 day report: averages, foods by group, what is easy to add, training days. **Arithmetic only, no AI** (`backend/src/services/report.ts`) | same screen | Pro |
    | Recipes that fill today's largest gap and follow the user's food preferences | Uzturs → Receptes | Pro |
    | Photo analysis and text parsing | Uzturs → Foto / Citādi | all, started by the user |
    | Pantry photo → ingredient list ("Kas ir mājās?") | Šodiena → tip → Kas ir mājās? | all, started by the user |

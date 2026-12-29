@@ -89,6 +89,7 @@ function Gate() {
         <Stack.Screen name="targets" options={sheet} />
         <Stack.Screen name="leisure" options={{ animation: 'slide_from_right' }} />
         <Stack.Screen name="summary" options={{ animation: 'slide_from_right' }} />
+        <Stack.Screen name="recipes" options={{ animation: 'slide_from_right' }} />
         <Stack.Screen name="me" options={{ animation: 'slide_from_right' }} />
       </Stack.Protected>
       <Stack.Screen name="auth" />

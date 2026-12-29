@@ -63,6 +63,8 @@ export const users = pgTable('users', {
   aiConsentAt: ts('ai_consent_at'),
   plan: text('plan').notNull().default('free'),
   planExpiresAt: ts('plan_expires_at'),
+  /** Pro switched on for testing, without a purchase; separate from the paid plan so neither overwrites the other. */
+  proTestUntil: ts('pro_test_until'),
   onboardingDone: boolean('onboarding_done').notNull().default(false),
   timezone: text('timezone').notNull().default('Europe/Riga'),
   /** App language ('en' | 'lv'), kept in step with the app's Accept-Language header. 'lv' until a client states one: apps before 0.4 were Latvian only. */

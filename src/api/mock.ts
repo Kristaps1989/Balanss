@@ -21,6 +21,7 @@ import type {
   Nutrients,
   Profile,
   Recipe,
+  Report,
   SleepNight,
   Tip,
   ToneStyle,
@@ -137,6 +138,7 @@ function newMe(email: string, seeded: boolean): Me {
       ? { source: 'health_connect', connected: true, devices: ['Apple Watch', 'Polar H10'], lastSyncAt: new Date().toISOString() }
       : { source: null, connected: false, devices: [], lastSyncAt: null },
     plan: 'free',
+    proTest: { available: true, until: null },
     onboardingDone: seeded,
     leisureCity: seeded ? 'Rīga' : null,
     createdAt: new Date().toISOString(),
@@ -838,6 +840,10 @@ export class MockApi implements Api {
     if (s.me.plan !== 'pro') throw new ApiError(402, 'pro_required', 'Pro required');
     return MOCK_SUMMARY(date);
   };
+  report: Api['report'] = async (date, days) => {
+    if (S().me.plan !== 'pro') throw new ApiError(402, 'pro_required', 'Pro required');
+    return { ...MOCK_REPORT, days, periodStart: addDays(date, -days), periodEnd: addDays(date, -1), loggedDays: days };
+  };
   recipes: Api['recipes'] = async (date) => {
     const s = S();
     if (s.me.plan !== 'pro') throw new ApiError(402, 'pro_required', 'Pro required');
@@ -861,6 +867,11 @@ export class MockApi implements Api {
   updatePreferences: Api['updatePreferences'] = async (pref) => {
     const s = S();
     s.me = { ...s.me, preferences: { ...s.me.preferences, ...pref } };
+    return s.me;
+  };
+  setProTest: Api['setProTest'] = async (enabled) => {
+    const s = S();
+    s.me = { ...s.me, plan: enabled ? 'pro' : 'free', proTest: { available: true, until: enabled ? new Date(Date.now() + 30 * 86_400_000).toISOString() : null } };
     return s.me;
   };
   setAiPersonalization: Api['setAiPersonalization'] = async (enabled) => {
@@ -888,6 +899,25 @@ const MOCK_SUMMARY = (date: string): WeeklySummary => ({
   aiGenerated: false,
   generatedAt: new Date().toISOString(),
 });
+
+const MOCK_REPORT: Omit<Report, 'days' | 'periodStart' | 'periodEnd' | 'loggedDays'> = {
+  enough: true,
+  averages: [
+    { key: 'kcal', avg: 1715, target: 1750, prev: 1690 },
+    { key: 'proteinG', avg: 89, target: 110, prev: 84 },
+    { key: 'fibreG', avg: 17, target: 25, prev: 18 },
+    { key: 'waterMl', avg: 2100, target: 2300, prev: 2000 },
+  ],
+  groups: [
+    { group: 'protein', days: 7, foods: [{ name: 'Vistas krūtiņa', times: 7 }] },
+    { group: 'fruit', days: 7, foods: [{ name: 'Banāns', times: 7 }] },
+    { group: 'dairy', days: 6, foods: [{ name: 'Jogurts ar granolu', times: 6 }] },
+  ],
+  sources: [{ nutrient: 'proteinG', foods: [{ name: 'Vistas krūtiņa', share: 0.58 }] }],
+  helpers: [{ nutrient: 'fibreG', avg: 17, target: 25, foods: [{ name: 'Banāns', grams: 120, adds: 3 }] }],
+  meals: { perDay: 3, slots: [{ type: 'breakfast', days: 7, proteinG: 14 }, { type: 'lunch', days: 7, proteinG: 52 }, { type: 'dinner', days: 7, proteinG: 15 }] },
+  training: null,
+};
 
 const MOCK_RECIPES: Recipe[] = [
   {

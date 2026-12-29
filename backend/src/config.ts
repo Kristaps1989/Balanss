@@ -25,6 +25,8 @@ export interface Config {
   aiModel: string;
   anthropicApiKey: string | null;
   revenuecatWebhookSecret: string | null;
+  /** Users may switch Pro on themselves to try it, before payments exist. Off in production unless PRO_TEST=on. */
+  proTest: boolean;
   scheduler: boolean;
   /** Read live cinema and event listings. Off by default without a real AI provider (tests, local development). */
   listings: boolean;
@@ -93,6 +95,7 @@ export function loadConfig(env: NodeJS.ProcessEnv = process.env, overrides: Part
     aiModel: env.AI_MODEL || 'claude-opus-5-5',
     anthropicApiKey,
     revenuecatWebhookSecret: env.REVENUECAT_WEBHOOK_SECRET || null,
+    proTest: env.PRO_TEST ? env.PRO_TEST === 'on' : !production,
     listings: env.LISTINGS ? env.LISTINGS !== 'off' : aiProvider === 'anthropic',
     scheduler: (env.SCHEDULER ?? 'on') !== 'off',
     rateLimitMax: Number(env.RATE_LIMIT_MAX ?? 300),

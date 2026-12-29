@@ -108,6 +108,7 @@ npm test
 | `LISTINGS` | `on` with a real AI provider, else `off` | Read cinema and event listings from the cinemas' and ticket sellers' sites (`src/listings/`). |
 | `SCHEDULER` | `on` | `off` disables the in-process push scheduler (e.g. on extra replicas). |
 | `RATE_LIMIT_MAX` | `300` | Requests per minute per IP, all routes. |
+| `PRO_TEST` | `on` in development, `off` in production | Users may switch Pro on for 30 days themselves (`PUT /me/pro-test`), before payments exist. |
 | `AUTH_RATE_LIMIT_MAX` | `20` | Requests per minute per IP on `/v1/auth/*`. |
 | `MIGRATIONS_DIR` | `./drizzle` | Only if migrations live elsewhere. |
 | `TEST_DATABASE_URL` | `postgres://balanss:balanss@localhost:5432/balanss_test` | Tests only. |
