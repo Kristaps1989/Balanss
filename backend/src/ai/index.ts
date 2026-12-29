@@ -3,6 +3,7 @@ import { createClaudeClient, type ClaudeClient } from './claude';
 import { claudeFoodAi, fakeFoodAi, type FoodAi } from './food';
 import { claudeLeisureEngine, fakeLeisureEngine, type LeisureEngine } from './leisure';
 import { claudeSummaryEngine, fakeSummaryEngine, type SummaryEngine } from './insights';
+import { allTasks, type AiModels } from './models';
 import { claudeRecipeEngine, fakeRecipeEngine, type RecipeEngine } from './recipes';
 import { claudeToneEngine, fakeToneEngine, type ToneEngine } from './tone';
 
@@ -29,21 +30,23 @@ export function fakeAi(): AiService {
   return { provider: 'fake', food: fakeFoodAi, leisure: fakeLeisureEngine, ...templateAi };
 }
 
-export function anthropicAi(client: ClaudeClient, model: string): AiService {
+/** `models`: one per task, or a single model for everything. */
+export function anthropicAi(client: ClaudeClient, models: AiModels | string): AiService {
+  const m = typeof models === 'string' ? allTasks(models) : models;
   return {
     provider: 'anthropic',
-    food: claudeFoodAi(client, model),
-    tone: claudeToneEngine(client, model),
-    summary: claudeSummaryEngine(client, model),
-    recipes: claudeRecipeEngine(client, model),
-    leisure: claudeLeisureEngine(client, model),
+    food: claudeFoodAi(client, m),
+    tone: claudeToneEngine(client, m),
+    summary: claudeSummaryEngine(client, m.summary),
+    recipes: claudeRecipeEngine(client, m.recipes),
+    leisure: claudeLeisureEngine(client, m.leisure),
   };
 }
 
 export function createAi(config: Config): AiService {
   if (config.aiProvider === 'anthropic') {
     if (!config.anthropicApiKey) throw new Error('AI_PROVIDER=anthropic requires ANTHROPIC_API_KEY');
-    return anthropicAi(createClaudeClient(config.anthropicApiKey), config.aiModel);
+    return anthropicAi(createClaudeClient(config.anthropicApiKey), config.aiModels);
   }
   return fakeAi();
 }

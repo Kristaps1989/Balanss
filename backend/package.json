@@ -17,7 +17,8 @@
     "test": "vitest run",
     "typecheck": "tsc --noEmit",
     "lint": "tsc --noEmit",
-    "eval:tone": "tsx --env-file-if-exists=.env evals/tone.eval.ts"
+    "eval:tone": "tsx --env-file-if-exists=.env evals/tone.eval.ts",
+    "eval:models": "tsx --env-file-if-exists=.env evals/models.eval.ts"
   },
   "dependencies": {
     "@anthropic-ai/sdk": "^0.129.0",

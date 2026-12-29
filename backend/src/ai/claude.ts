@@ -8,10 +8,11 @@ import type { z } from 'zod';
  *
  * - `output_config.format` carries a JSON schema derived from Zod, so the reply is
  *   always JSON; we still re-validate it with Zod before using it.
- * - Adaptive thinking is left at the API default (always on for claude-opus-5-5);
+ * - The model is chosen per task (models.ts). Adaptive thinking is left at the API default;
  *   depth is controlled per route with `output_config.effort`.
  * - Server-side refusal fallback (`fallbacks: "default"`) lets the API re-run a
- *   classifier-declined request on the recommended fallback model.
+ *   classifier-declined request on the recommended fallback model. Haiku has no
+ *   such fallback, so there a declined request ends in our own template copy.
  * - The stable system prompt is marked for prompt caching.
  * - Only token usage is logged, never prompt or response content.
  */
@@ -46,6 +47,9 @@ export interface StructuredCall<S extends z.ZodType> {
 
 export const FALLBACK_BETA = 'server-side-fallback-2026-07-01';
 
+/** The refusal-fallback fields for models that support them. */
+export const refusalFallback = (model: string) => (model.startsWith('claude-haiku-') ? {} : { betas: [FALLBACK_BETA], fallbacks: 'default' as const });
+
 export function createClaudeClient(apiKey: string): ClaudeClient {
   return new Anthropic({ apiKey, timeout: 90_000, maxRetries: 2 });
 }
@@ -63,8 +67,7 @@ export async function callStructured<S extends z.ZodType>(
   const response = await client.beta.messages.create({
     model,
     max_tokens: call.maxTokens ?? 16_000,
-    betas: [FALLBACK_BETA],
-    fallbacks: 'default',
+    ...refusalFallback(model),
     system: [{ type: 'text', text: call.system, cache_control: { type: 'ephemeral' } }],
     output_config: { effort: call.effort, format: betaZodOutputFormat(call.schema) },
     messages: [{ role: 'user', content: call.content }],
@@ -97,6 +100,11 @@ export async function callStructured<S extends z.ZodType>(
   }
   if (response.stop_reason === 'max_tokens') {
     throw new AiCallError('max_tokens', 'output truncated at max_tokens');
+  }
+
+  // Newer models stop with this when the answer broke the schema (the SDK's types may not list it yet).
+  if ((response.stop_reason as string) === 'schema_enforcement_failed') {
+    throw new AiCallError('invalid_output', 'schema enforcement failed');
   }
 
   // After a server-side fallback, only content after the last `fallback` block is the served answer.

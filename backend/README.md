@@ -101,7 +101,8 @@ npm test
 | `EMAIL_FROM` | `ZestWell <noreply@zestwell.app>` | Must be a verified Resend sender domain. |
 | `AI_PROVIDER` | `anthropic` if `ANTHROPIC_API_KEY` is set, else `fake` | `fake` = deterministic sample analysis, dictionary text parser and Latvian tone templates. |
 | `ANTHROPIC_API_KEY` | – | Server-side only; never shipped in the app. |
-| `AI_MODEL` | `claude-opus-5-5` | Model for photo analysis, text parsing and tone copy. |
+| `AI_MODEL` | see `src/ai/models.ts` | One Claude model for every task. |
+| `AI_MODEL_PHOTO`, `_TEXT`, `_PANTRY`, `_COPY`, `_PUSH`, `_SUMMARY`, `_RECIPES`, `_LEISURE` | `AI_MODEL`, else the default in `src/ai/models.ts` | Model for one task. Compare first: `npm run eval:models`. |
 | `STORAGE_DIR` | `./storage` (`/data/storage` in Docker) | Meal photos. Mount a Railway volume at `/data`. |
 | `EXPO_ACCESS_TOKEN` | – | Optional Expo push access token (if push security is enabled for the Expo project). |
 | `REVENUECAT_WEBHOOK_SECRET` | – | The webhook must send `Authorization: Bearer <secret>`; without it the webhook answers 401. |
@@ -191,7 +192,7 @@ on all but one replica.
 
 All AI runs server-side (`src/ai`). Every Claude call (`callStructured` in `claude.ts`):
 
-- model `AI_MODEL` (default `claude-opus-5-5`) with adaptive thinking (the model default);
+- a model per task (`src/ai/models.ts`, `AI_MODEL_*`) with adaptive thinking (the model default);
 - `output_config.effort` per route: photo analysis `medium`, text parsing `low`, tone copy, weekly summary and recipes `medium`;
 - **structured outputs**: `output_config.format` is a JSON schema generated from Zod, and the
   reply is validated with Zod again, then with domain rules (clamped nutrients, alternatives

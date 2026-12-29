@@ -1,5 +1,7 @@
 /** Runtime configuration, read once from the environment. Every variable is documented in README.md. */
 
+import { modelsFromEnv, type AiModels } from './ai/models';
+
 export type EmailProvider = 'console' | 'resend';
 export type AiProviderName = 'anthropic' | 'fake';
 
@@ -22,7 +24,8 @@ export interface Config {
   resendApiKey: string | null;
   storageDir: string;
   aiProvider: AiProviderName;
-  aiModel: string;
+  /** Claude model per task; see ai/models.ts. */
+  aiModels: AiModels;
   anthropicApiKey: string | null;
   revenuecatWebhookSecret: string | null;
   /** Users may switch Pro on themselves to try it, before payments exist. Off in production unless PRO_TEST=on. */
@@ -92,7 +95,7 @@ export function loadConfig(env: NodeJS.ProcessEnv = process.env, overrides: Part
     resendApiKey: env.RESEND_API_KEY || null,
     storageDir: env.STORAGE_DIR || './storage',
     aiProvider,
-    aiModel: env.AI_MODEL || 'claude-opus-5-5',
+    aiModels: modelsFromEnv(env),
     anthropicApiKey,
     revenuecatWebhookSecret: env.REVENUECAT_WEBHOOK_SECRET || null,
     proTest: env.PRO_TEST ? env.PRO_TEST === 'on' : !production,
