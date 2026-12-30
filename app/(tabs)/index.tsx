@@ -107,14 +107,20 @@ function HomeContent({ date, me, day, refreshing, onRefresh }: { date: string; m
         />
       )}
 
+      {pro && (
+        <View style={styles.more}>
+          <SummaryRow date={date} pro />
+        </View>
+      )}
+
       <MealsSection meals={day.meals} />
 
       <WeeklyQuestionCard date={date} />
 
       <View style={styles.more}>
-        {(pro || (offer === null && !day.care.active)) && (
+        {!pro && offer === null && !day.care.active && (
           <>
-            <SummaryRow date={date} pro={pro} />
+            <SummaryRow date={date} pro={false} />
             <View style={styles.rowDivider} />
           </>
         )}
@@ -535,11 +541,11 @@ function SummaryRow({ date, pro }: { date: string; pro: boolean }) {
     <Pressable
       onPress={() => router.push('/summary')}
       accessibilityRole="button"
-      accessibilityLabel={pro ? tr('Weekly summary', 'Nedēļas kopsavilkums') : tr('Weekly AI summary, Pro', 'Nedēļas AI kopsavilkums, Pro')}
+      accessibilityLabel={pro ? tr('Your report', 'Tavs pārskats') : tr('Weekly AI summary, Pro', 'Nedēļas AI kopsavilkums, Pro')}
       style={({ pressed }) => [styles.row, pressed && { opacity: 0.8 }]}>
       <RowIcon icon="trend" color={colors.accentDeep} />
       <View style={{ flex: 1, gap: 2 }}>
-        <Text style={styles.rowTitle}>{tr('Weekly summary', 'Nedēļas kopsavilkums')}</Text>
+        <Text style={styles.rowTitle}>{tr('Your report', 'Tavs pārskats')}</Text>
         {pro ? (
           <Text style={styles.rowMeta} testID="summary-headline" numberOfLines={2}>
             {summary.data?.headline ?? (summary.isError ? tr('The summary is still being prepared', 'Kopsavilkums vēl gatavojas') : tr('Looking at your week…', 'Analizēju tavu nedēļu…'))}

@@ -11,7 +11,7 @@ import { Segmented, Toggle } from '@/components/Controls';
 import { BackButton } from '@/components/Header';
 import { Icon, type IconName } from '@/components/Icon';
 import { LangSwitch } from '@/components/LangSwitch';
-import { ProCard } from '@/components/ProCard';
+import { ProBadge, ProCard } from '@/components/ProCard';
 import { Screen } from '@/components/Screen';
 import { ErrorState, Loading } from '@/components/States';
 import { TraitBars } from '@/components/TraitBars';
@@ -19,6 +19,7 @@ import { signOutProviders } from '@/lib/auth';
 import { openDownload } from '@/lib/download';
 import { duration, formatNumber, litres, monthYear, plural } from '@/lib/format';
 import { loc, tr } from '@/lib/i18n';
+import { shortDate } from '@/lib/report';
 import { privacyUrl, supportUrl, termsUrl } from '@/lib/links';
 import { themePrefs, useThemeStore } from '@/lib/theme';
 import { colors, fonts, radius, type, themed } from '@/theme';
@@ -53,6 +54,7 @@ export default function MeScreen() {
   const setTone = useMeMutation(api.setTone);
   const reminders = useMeMutation(api.updateReminders);
   const setAi = useMeMutation(api.setAiPersonalization);
+  const proTest = useMeMutation(api.setProTest);
   const deletePersonality = useMeMutation(api.deletePersonality);
   const exportData = useMutation({ mutationFn: api.exportData, onSuccess: (r) => openDownload(r.downloadUrl) });
   const logout = useMutation({
@@ -101,11 +103,38 @@ export default function MeScreen() {
         <ProCard
           testID="pro-banner"
           kicker="ZestWell Pro"
-          title={tr('Unlimited photo analyses, a weekly summary and recipes', 'Neierobežotas foto analīzes, nedēļas kopsavilkums un receptes')}
+          title={tr('Your full report, recipes for today and unlimited photos', 'Pilns pārskats, receptes šodienai un foto bez limita')}
           cta={tr('See what is included', 'Skatīt, kas iekļauts')}
           href="/me/pro"
           label="ZestWell Pro"
         />
+      )}
+
+      {(m.plan === 'pro' || m.proTest?.available) && (
+        <Card style={styles.section} testID="pro-section">
+          {m.plan === 'pro' && (
+            <Pressable onPress={() => router.push('/me/pro')} accessibilityRole="button" style={[styles.line, styles.first]}>
+              <View style={styles.inline}>
+                <ProBadge />
+                <Text style={styles.rowTitleBold}>{tr('Your Pro tools', 'Tavi Pro rīki')}</Text>
+              </View>
+              <Icon name="chevron" color={colors.caption} size={20} />
+            </Pressable>
+          )}
+          {m.proTest?.available && (
+            <View style={[styles.line, m.plan !== 'pro' && styles.first, { paddingVertical: 10 }]}>
+              <View style={{ flex: 1, gap: 2 }}>
+                <Text style={styles.rowTitle}>{tr('Pro test mode', 'Pro izmēģinājuma režīms')}</Text>
+                <Text style={type.caption}>
+                  {m.proTest.until
+                    ? tr(`Free, on until ${shortDate(m.proTest.until)}`, `Bez maksas, ieslēgts līdz ${shortDate(m.proTest.until)}`)
+                    : tr('All Pro features free for 30 days, no payment', 'Visas Pro funkcijas 30 dienas bez maksas')}
+                </Text>
+              </View>
+              <Toggle value={!!m.proTest.until} onChange={(v) => proTest.mutate(v)} label={tr('Pro test mode', 'Pro izmēģinājuma režīms')} testID="pro-test-toggle" />
+            </View>
+          )}
+        </Card>
       )}
 
       <Card style={styles.card}>
@@ -330,7 +359,7 @@ export default function MeScreen() {
 
       <Section title={tr('Account', 'Konts')}>
         <KV k={tr('Email', 'E-pasts')} v={m.email} />
-        <KV k={tr('Plan', 'Plāns')} v={m.plan === 'pro' ? 'Pro' : tr('Free', 'Bezmaksas')} />
+        <KV k={tr('Plan', 'Plāns')} v={m.plan === 'pro' ? (m.proTest?.until ? tr('Pro (test)', 'Pro (izmēģinājums)') : 'Pro') : tr('Free', 'Bezmaksas')} />
         <Row label={tr('Sign out', 'Iziet no konta')} icon="logout" onPress={() => logout.mutate()} />
       </Section>
 
@@ -399,6 +428,7 @@ const styles = themed(() => StyleSheet.create({
   section: { paddingVertical: 6, paddingHorizontal: 18, borderRadius: radius.card },
   sectionHead: { flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center', paddingTop: 12, paddingBottom: 4 },
   line: { flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center', minHeight: 48, borderTopWidth: 1, borderTopColor: colors.divider, gap: 12 },
+  first: { borderTopWidth: 0 },
   lineTop: { borderTopWidth: 1, borderTopColor: colors.divider },
   k: { fontFamily: fonts.body, fontSize: 15, color: colors.text2 },
   v: { fontFamily: fonts.bodyBold, fontSize: 15, color: colors.ink, flexShrink: 1, textAlign: 'right' },

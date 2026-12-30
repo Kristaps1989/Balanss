@@ -109,6 +109,7 @@ Notes:
 - `PUBLIC_API_URL` is not needed: the API reads Railway's `RAILWAY_PUBLIC_DOMAIN`.
 - `onboarding@resend.dev` is Resend's test sender. It can only send to the e-mail address of your Resend account, which is enough for your own testing. Before other people use the app, verify a domain in Resend and change `EMAIL_FROM`, e.g. `Balanss <noreply@yourdomain.lv>`.
 - Optional later: `GOOGLE_CLIENT_IDS` (Google sign-in, see NATIVE_SETUP.md §3), `REVENUECAT_WEBHOOK_SECRET` (Pro), `EXPO_ACCESS_TOKEN` (push).
+- `PRO_TEST=on` (set in `.railway/railway.ts`) lets anyone switch Pro on for 30 days under Me, without paying. Remove the line when payments go live; tests that are running then end by themselves.
 - For the Google Play review: `REVIEW_EMAIL` and `REVIEW_CODE` (16+ random characters). Reviewers cannot open our e-mail link, so this one address signs in with the code instead. Put the same two values in Play Console → App access. Remove both to switch it off.
 - The Claude key lives **only** here. Never in the app, `.env` or GitHub.
 

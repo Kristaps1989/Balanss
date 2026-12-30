@@ -3,6 +3,7 @@ import { z } from 'zod';
 
 import { pick, type Lang } from '../../../shared/i18n';
 import { callStructured, logAiFailure, type ClaudeClient } from './claude';
+import type { AiModels } from './models';
 import { neutralOption, pickQuestionFinding } from './question-templates';
 import { firstIssue, logSafetyRejection, type SafetyContext } from './safety';
 import { fakePushCopy, fakeTip, fakeTrendsInsight, fakeWeeklyQuestion, rankAngles } from './tone-templates';
@@ -303,9 +304,9 @@ export function dayData(input: ToneInput) {
   };
 }
 
-export function claudeToneEngine(client: ClaudeClient, model: string): ToneEngine {
+export function claudeToneEngine(client: ClaudeClient, models: Pick<AiModels, 'copy' | 'push'>): ToneEngine {
   const run = <S extends z.ZodType>(route: string, lang: Lang, schema: S, content: string, log: FastifyBaseLogger) =>
-    callStructured(client, model, log, { route, system: toneSystem(lang), schema, effort: 'medium', maxTokens: 8000, content });
+    callStructured(client, route.startsWith('push.') ? models.push : models.copy, log, { route, system: toneSystem(lang), schema, effort: 'medium', maxTokens: 8000, content });
 
   return {
     async tip(input, exclude, log) {

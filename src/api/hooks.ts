@@ -1,6 +1,6 @@
 import { QueryClient, useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 
-import type { Me } from '@shared/api';
+import type { Me, ReportDays } from '@shared/api';
 
 import { api } from './index';
 
@@ -22,6 +22,7 @@ export const keys = {
   weekly: (date: string) => ['weekly', date] as const,
   summary: (date: string) => ['summary', date] as const,
   preview: (date: string) => ['preview', date] as const,
+  report: (date: string, days: number) => ['report', date, days] as const,
   recipes: (date: string) => ['recipes', date] as const,
 };
 
@@ -42,6 +43,8 @@ export const useWeeklySummary = (date: string, enabled: boolean) =>
 /** The free look at the week behind the Pro offer. */
 export const useWeeklyPreview = (date: string, enabled: boolean) =>
   useQuery({ queryKey: keys.preview(date), queryFn: () => api.weeklyPreview(date), enabled, staleTime: 10 * 60_000 });
+export const useReport = (date: string, days: ReportDays, enabled: boolean) =>
+  useQuery({ queryKey: keys.report(date, days), queryFn: () => api.report(date, days), enabled, staleTime: 10 * 60_000 });
 export const useRecipes = (date: string, enabled: boolean) =>
   useQuery({ queryKey: keys.recipes(date), queryFn: () => api.recipes(date), enabled, staleTime: 10 * 60_000 });
 
@@ -69,5 +72,7 @@ export function invalidateDay(qc: ReturnType<typeof useQueryClient>, date: strin
   // The focus tip is written from the day's numbers; the server writes a new one after a meal.
   qc.invalidateQueries({ queryKey: keys.tip(date) });
   qc.invalidateQueries({ queryKey: ['stats'] });
+  // A meal added to an earlier day changes the report.
+  qc.invalidateQueries({ queryKey: ['report'] });
   qc.invalidateQueries({ queryKey: keys.quota });
 }

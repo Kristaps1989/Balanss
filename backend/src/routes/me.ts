@@ -9,16 +9,16 @@ import { levelsFromScores, retestFrom, scoreAnswers, styleDescription, styleName
 import { KCAL_FLOOR, minGoalWeight, weightLossAllowed } from '../../../shared/safety';
 import { computeTargets } from '../../../shared/targets';
 import { personalities, users } from '../db/schema';
-import { AppError, badRequest, parse } from '../errors';
+import { AppError, badRequest, notFound, parse } from '../errors';
 import { createExportToken, deleteAccount } from '../services/gdpr';
 import { getQuota } from '../services/quota';
-import { getPersonality, getUser, loadMe } from '../services/users';
+import { getPersonality, getUser, loadMe, PRO_TEST_DAYS } from '../services/users';
 import { DevicesPatch, PreferencesPatch, ProfilePatch, RemindersPatch, TargetsPatch, ToneStyle } from './schemas';
 
 export const meRoutes: FastifyPluginAsync = async (app) => {
   const { db, config } = app.deps;
   const touch = () => ({ updatedAt: app.deps.now() });
-  const me = (userId: string) => loadMe(db, userId, app.deps.now());
+  const me = (userId: string) => loadMe(db, userId, app.deps.now(), config.proTest);
 
   app.get('/me', async (req) => me(req.userId));
 
@@ -100,6 +100,15 @@ export const meRoutes: FastifyPluginAsync = async (app) => {
   app.put('/me/ai', async (req) => {
     const { enabled } = parse(z.object({ enabled: z.boolean() }).strict(), req.body);
     await db.update(users).set({ aiPersonalization: enabled, aiConsentAt: enabled ? app.deps.now() : null, ...touch() }).where(eq(users.id, req.userId));
+    return me(req.userId);
+  });
+
+  // Try Pro without paying, until payments exist. Switching it off never touches a paid plan.
+  app.put('/me/pro-test', async (req) => {
+    if (!config.proTest) throw notFound('Pro test');
+    const { enabled } = parse(z.object({ enabled: z.boolean() }).strict(), req.body);
+    const until = enabled ? new Date(app.deps.now().getTime() + PRO_TEST_DAYS * 24 * 60 * 60 * 1000) : null;
+    await db.update(users).set({ proTestUntil: until, ...touch() }).where(eq(users.id, req.userId));
     return me(req.userId);
   });
 

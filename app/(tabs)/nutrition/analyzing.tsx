@@ -5,7 +5,7 @@ import { Animated, Easing, Image, StyleSheet, Text, View } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 
 import { api, ApiError } from '@/api';
-import { keys } from '@/api/hooks';
+import { keys, useMe } from '@/api/hooks';
 import { Button } from '@/components/Button';
 import { IconButton } from '@/components/Header';
 import { Icon } from '@/components/Icon';
@@ -21,6 +21,7 @@ const STEPS = [
 
 /** Foto · analizēju (prototype: Food-Analyzing.dc.html). */
 export default function Analyzing() {
+  const pro = useMe().data?.plan === 'pro';
   const insets = useSafeAreaInsets();
   const qc = useQueryClient();
   const photo = useMealDraft((s) => s.photo);
@@ -90,14 +91,16 @@ export default function Analyzing() {
             <Text style={type.h1}>{quotaExceeded ? tr("Today's limit reached", 'Šodienas limits sasniegts') : tr("Couldn't analyse the photo", 'Neizdevās analizēt')}</Text>
             <Text style={[type.secondary, { fontSize: 16, lineHeight: 22 }]}>
               {quotaExceeded
-                ? tr(
+                ? pro
+                  ? tr('Pro without paying includes 30 photo analyses a day. You can still add your meal as text or from your favourites.', 'Izmēģinājuma Pro ir 30 foto analīzes dienā. Maltīti vari pievienot ar tekstu vai no iecienītajiem.')
+                  : tr(
                     'The free version includes 3 photo analyses a day. You can still add your meal as text or from your favourites.',
                     'Bezmaksas versijā ir 3 foto analīzes dienā. Maltīti vari pievienot ar tekstu vai no iecienītajiem.',
                   )
                 : tr('Check your connection and try again, or add your meal as text.', 'Pārbaudi savienojumu un mēģini vēlreiz, vai pievieno maltīti ar tekstu.')}
             </Text>
             <View style={{ flex: 1 }} />
-            {quotaExceeded ? (
+            {quotaExceeded ? pro ? null : (
               <Button label={tr('ZestWell Pro — unlimited photos', 'ZestWell Pro — foto bez limita')} variant="accent" onPress={() => router.push('/me/pro')} />
             ) : (
               <Button label={tr('Try again', 'Mēģināt vēlreiz')} onPress={() => setAttempt((a) => a + 1)} />

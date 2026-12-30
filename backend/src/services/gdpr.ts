@@ -87,6 +87,7 @@ export async function collectExport(db: Db, userId: string, now: Date) {
       signIn: { google: !!user.googleSub, apple: !!user.appleSub, email: true },
       plan: effectivePlan(user, now),
       planExpiresAt: user.planExpiresAt?.toISOString() ?? null,
+      proTestUntil: user.proTestUntil?.toISOString() ?? null,
       onboardingDone: user.onboardingDone,
       timezone: user.timezone,
       language: user.lang,

@@ -222,7 +222,7 @@ async function main() {
   });
   const log = pino({ level: 'info' }, sink);
   const client = createClaudeClient(apiKey);
-  const engine = claudeToneEngine(client, GEN_MODEL);
+  const engine = claudeToneEngine(client, { copy: GEN_MODEL, push: GEN_MODEL });
   const summaries = claudeSummaryEngine(client, GEN_MODEL);
   const avg = (xs: number[]) => xs.reduce((a, b) => a + b, 0) / Math.max(1, xs.length);
 

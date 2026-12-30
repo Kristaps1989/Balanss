@@ -58,6 +58,8 @@ export default defineRailway(() => {
       EMAIL_PROVIDER: 'resend',
       // zestwell.app is verified in Resend, so mail can go to any address.
       EMAIL_FROM: 'ZestWell <noreply@zestwell.app>',
+      // Anyone can switch Pro on for 30 days under Me. Remove this line when payments go live.
+      PRO_TEST: 'on',
       // Set once in the dashboard, kept on every apply:
       JWT_SECRET: preserve(),
       ANTHROPIC_API_KEY: preserve(),

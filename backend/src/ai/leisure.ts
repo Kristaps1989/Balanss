@@ -6,7 +6,7 @@ import type { EventWhen, LeisureItem, LeisureKind, MovieWhere } from '../../../s
 import { pick, type Lang } from '../../../shared/i18n';
 import { genresLabel } from '../../../shared/leisure';
 import { COUNTRIES, PLACES, type City } from '../listings/places';
-import { AiCallError, callStructured, FALLBACK_BETA, logAiFailure, type ClaudeClient } from './claude';
+import { AiCallError, callStructured, refusalFallback, logAiFailure, type ClaudeClient } from './claude';
 
 /**
  * Free-time suggestions: films (cinema / Go3 / anywhere), books and local events.
@@ -244,8 +244,7 @@ async function runSearch(client: ClaudeClient, model: string, log: FastifyBaseLo
     const response = await client.beta.messages.create({
       model,
       max_tokens: 8000,
-      betas: [FALLBACK_BETA],
-      fallbacks: 'default',
+      ...refusalFallback(model),
       system: [{ type: 'text', text: SEARCH_SYSTEM, cache_control: { type: 'ephemeral' } }],
       output_config: { effort: 'low' },
       tools: [tool],

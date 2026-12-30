@@ -32,7 +32,7 @@ ${table(
   [
     [`<b>Account:</b> e-mail address; Google or Apple account identifier; the first name you type in, or the name Google or Apple passes on; app language (English or Latvian).`, `You, when signing in`, `Signing in, account management; tips, reminders and e-mails in your language`],
     [`<b>Profile:</b> age, sex, height, weight, activity level, goals, desired weight, eating habits (for example, vegetarian, what you avoid, a short description of your habits).`, `You`, `Calculating daily targets, suitable recommendations`],
-    [`<b>Food:</b> meals, foods, portions, nutritional values, water, weight, favourites, foods in your fridge. Meal photos.`, `You`, `Daily overview, photo analysis`],
+    [`<b>Food:</b> meals, foods, portions, nutritional values, water, weight, favourites, foods in your fridge. Meal photos.`, `You`, `Daily overview, photo analysis, the 7 and 30 day report in Pro (put together on our server, without AI)`],
     [`<b>Health data from Health Connect</b> (read only): steps, active, total and resting (basal) calories, heart rate, resting heart rate, heart rate variability (HRV), sleep and its stages, workouts (type, duration, average heart rate, heart rate zones), weight, device names.`, `Health Connect on your phone, with your permission`, `Movement and sleep overview`],
     [`<b>Activities you add yourself:</b> type or your own name for it, day and approximate time, duration, distance, effort, and the energy estimated from them and your weight. You can also add a “private activity” (intimacy); this is data concerning your sex life, so we store it only if you are 18 or over and agree to it separately. We store no other details about it, never use it in tips or notifications and never send it to the AI.`, `You`, `Movement overview`],
     [`<b>Steps from the phone's step sensor</b>, if you choose to count steps with the phone (no watch): the number of steps per day, the active calories worked out from it, the name of the phone model.`, `Your phone, with your permission (physical activity)`, `Movement overview`],
@@ -134,8 +134,9 @@ ${prevails('/noteikumi')}
 <h2>3. The free version and ZestWell Pro</h2>
 <ul>
 <li>The free version includes up to 3 photo analyses a day, data sync from devices and tips in your style.</li>
-<li>ZestWell Pro gives unlimited photo analysis, a weekly AI summary and recipes. Pro is a monthly or annual subscription bought on Google Play or the App Store. The current price is shown in the app and in the store before the purchase.</li>
+<li>ZestWell Pro gives unlimited photo analysis, a report on the last 7 and 30 days with a weekly AI summary, and recipes. Pro is a monthly or annual subscription bought on Google Play or the App Store. The current price is shown in the app and in the store before the purchase.</li>
 <li>The subscription renews automatically until it is cancelled. You can cancel at any time in the store's subscription settings. Pro stays active until the end of the paid period.</li>
+<li>While payments are being prepared, Pro can be switched on in the app as a free test for 30 days. No payment details are asked for, the test ends by itself and does not turn into a subscription. It includes up to 30 photo analyses a day.</li>
 <li>Payments and refunds are processed by Google Play or the App Store in accordance with their terms. This does not limit your consumer rights under laws and regulations.</li>
 <li>Deleting the account does not by itself cancel the subscription in the store. Cancel it in the store as well.</li>
 </ul>

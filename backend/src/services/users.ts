@@ -48,10 +48,17 @@ export function newUserValues(email: string, extra: { firstName?: string | null;
   };
 }
 
-/** Pro counts only while the entitlement has not expired. */
-export function effectivePlan(user: Pick<UserRow, 'plan' | 'planExpiresAt'>, now = new Date()): Plan {
-  if (user.plan !== 'pro') return 'free';
-  return !user.planExpiresAt || user.planExpiresAt > now ? 'pro' : 'free';
+type PlanFields = Pick<UserRow, 'plan' | 'planExpiresAt' | 'proTestUntil'>;
+
+/** How long Pro stays on after the user switches the test on. */
+export const PRO_TEST_DAYS = 30;
+
+/** A subscription that has not expired. */
+export const hasPaidPro = (user: PlanFields, now: Date): boolean => user.plan === 'pro' && (!user.planExpiresAt || user.planExpiresAt > now);
+
+/** Pro counts only while the entitlement, paid or test, has not expired. */
+export function effectivePlan(user: PlanFields, now = new Date()): Plan {
+  return hasPaidPro(user, now) || (!!user.proTestUntil && user.proTestUntil > now) ? 'pro' : 'free';
 }
 
 /** The style name and description are written when shown, so they follow the user's language. */
@@ -69,11 +76,11 @@ export function toPersonality(row: PersonalityRow | null | undefined, user: Pick
 }
 
 /** 402 `pro_required` unless the user has an active Pro entitlement. */
-export function requirePro(user: Pick<UserRow, 'plan' | 'planExpiresAt'>, now: Date): void {
+export function requirePro(user: PlanFields, now: Date): void {
   if (effectivePlan(user, now) !== 'pro') throw new AppError(402, 'pro_required', 'This feature is part of ZestWell Pro');
 }
 
-export function toMe(user: UserRow, personality: PersonalityRow | null | undefined, care: CareStatus): Me {
+export function toMe(user: UserRow, personality: PersonalityRow | null | undefined, care: CareStatus, now = new Date(), proTest = false): Me {
   const pref = user.tonePreference as TonePreference;
   return {
     id: user.id,
@@ -90,7 +97,12 @@ export function toMe(user: UserRow, personality: PersonalityRow | null | undefin
     tone: effectiveTone(pref, personality?.levels ?? null),
     reminders: user.reminders,
     devices: user.devices,
-    plan: effectivePlan(user),
+    plan: effectivePlan(user, now),
+    proTest: {
+      // Nothing to try for someone who has already paid.
+      available: proTest && !hasPaidPro(user, now),
+      until: user.proTestUntil && user.proTestUntil > now ? user.proTestUntil.toISOString() : null,
+    },
     onboardingDone: user.onboardingDone,
     leisureCity: user.leisureCity,
     createdAt: user.createdAt.toISOString(),
@@ -109,8 +121,8 @@ export async function getPersonality(db: Db, userId: string): Promise<Personalit
 }
 
 /** Me, with care mode computed as of the user's local today. */
-export async function loadMe(db: Db, userId: string, now: Date = new Date()): Promise<Me> {
+export async function loadMe(db: Db, userId: string, now: Date = new Date(), proTest = false): Promise<Me> {
   const [user, p] = await Promise.all([getUser(db, userId), getPersonality(db, userId)]);
   const care = await careFor(db, user, localNow(user.timezone, now).date);
-  return toMe(user, p, care);
+  return toMe(user, p, care, now, proTest);
 }

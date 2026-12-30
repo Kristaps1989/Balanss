@@ -237,7 +237,7 @@ ${table(
   [
     [`<b>Konts:</b> e-pasta adrese; Google vai Apple konta identifikators; vārds, ko ieraksti vai ko nodod Google vai Apple; lietotnes valoda (angļu vai latviešu).`, `Tu, pieslēdzoties`, `Pieslēgšanās, konta pārvaldība; padomi, atgādinājumi un e-pasti tavā valodā`],
     [`<b>Profils:</b> vecums, dzimums, augums, svars, aktivitātes līmenis, mērķi, vēlamais svars, ēšanas paradumi (piemēram, veģetārs, no kā izvairies, īss apraksts par paradumiem).`, `Tu`, `Dienas mērķu aprēķins, piemēroti ieteikumi`],
-    [`<b>Uzturs:</b> maltītes, produkti, porcijas, uzturvērtības, ūdens, svars, izlase, produkti ledusskapī. Maltīšu foto.`, `Tu`, `Dienas pārskats, foto analīze`],
+    [`<b>Uzturs:</b> maltītes, produkti, porcijas, uzturvērtības, ūdens, svars, izlase, produkti ledusskapī. Maltīšu foto.`, `Tu`, `Dienas pārskats, foto analīze, 7 un 30 dienu pārskats Pro versijā (to sagatavo mūsu serveris, bez AI)`],
     [`<b>Veselības dati no Health Connect</b> (tikai lasīšana): soļi, aktīvās, kopējās un miera (bazālās) kalorijas, pulss, pulss miera stāvoklī, sirdsdarbības mainība (HRV), miegs un tā fāzes, treniņi (veids, ilgums, vidējais pulss, pulsa zonas), svars, ierīču nosaukumi.`, `Health Connect tavā telefonā, ar tavu atļauju`, `Kustības un miega pārskats`],
     [`<b>Aktivitātes, ko pievieno pats:</b> veids vai tavs nosaukums, diena un aptuvenais laiks, ilgums, attālums, intensitāte un no tā un tava svara aprēķinātā enerģija. Vari pievienot arī “privātu aktivitāti” (intimitāti); tie ir dati par dzimumdzīvi, tāpēc glabājam tos tikai tad, ja tev ir vismaz 18 gadi un tu tam atsevišķi piekrīti. Citas ziņas par to neglabājam, neizmantojam padomos vai paziņojumos un nekad nesūtām AI.`, `Tu`, `Kustības pārskats`],
     [`<b>Soļi no telefona soļu sensora</b>, ja izvēlies skaitīt soļus ar telefonu (bez pulksteņa): soļu skaits pa dienām, no tā aprēķinātās aktīvās kalorijas, telefona modeļa nosaukums.`, `Tavs telefons, ar tavu atļauju (fiziskā aktivitāte)`, `Kustības pārskats`],
@@ -338,8 +338,9 @@ function terms(): string {
 <h2>3. Bezmaksas versija un ZestWell Pro</h2>
 <ul>
 <li>Bezmaksas versijā ir līdz 3 foto analīzēm dienā, datu sinhronizācija no ierīcēm un padomi tavā stilā.</li>
-<li>ZestWell Pro dod neierobežotu foto analīzi, nedēļas AI kopsavilkumu un receptes. Pro ir ikmēneša vai ikgadējs abonements, ko pērk Google Play vai App Store. Aktuālā cena redzama lietotnē un veikalā pirms pirkuma.</li>
+<li>ZestWell Pro dod neierobežotu foto analīzi, pārskatu par pēdējām 7 un 30 dienām ar nedēļas AI kopsavilkumu un receptes. Pro ir ikmēneša vai ikgadējs abonements, ko pērk Google Play vai App Store. Aktuālā cena redzama lietotnē un veikalā pirms pirkuma.</li>
 <li>Abonements atjaunojas automātiski, līdz to atcel. Atcelt var jebkurā brīdī veikala abonementu iestatījumos. Pro paliek aktīvs līdz apmaksātā perioda beigām.</li>
+<li>Kamēr maksājumi tiek gatavoti, Pro lietotnē var ieslēgt kā bezmaksas izmēģinājumu uz 30 dienām. Maksājumu dati netiek prasīti, izmēģinājums beidzas automātiski un nepārvēršas abonementā. Tajā ir līdz 30 foto analīzēm dienā.</li>
 <li>Maksājumus un atmaksas apstrādā Google Play vai App Store saskaņā ar to noteikumiem. Tas neierobežo tavas patērētāja tiesības saskaņā ar normatīvajiem aktiem.</li>
 <li>Konta dzēšana pati par sevi neatceļ abonementu veikalā. Atcel to arī veikalā.</li>
 </ul>

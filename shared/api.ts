@@ -181,6 +181,8 @@ export interface Me {
   reminders: Reminders;
   devices: Devices;
   plan: Plan;
+  /** Pro switched on by the user to try it, without paying. `available`: the switch is offered (PRO_TEST on the server). */
+  proTest?: { available: boolean; until: string | null };
   onboardingDone: boolean;
   /** City for free-time suggestions (chosen by the user; no GPS). */
   leisureCity: string | null;
@@ -294,6 +296,47 @@ export interface WeeklyPreview {
   patterns: number;
   /** One of them in full, a positive one if there is any. */
   first: Finding | null;
+}
+
+// ---------------------------------------------------------------- report (Pro)
+
+export type ReportDays = 7 | 30;
+export const REPORT_DAYS: ReportDays[] = [7, 30];
+
+export type ReportMetric = 'kcal' | 'proteinG' | 'carbsG' | 'fatG' | 'fibreG' | 'calciumMg' | 'waterMl' | 'steps' | 'sleepMin';
+/** Nutrients the report helps with: only things to add, never energy. */
+export type HelpNutrient = 'proteinG' | 'fibreG' | 'calciumMg';
+export type FoodGroup = 'protein' | 'vegetables' | 'fruit' | 'grains' | 'dairy' | 'fats' | 'snacks' | 'drinks' | 'dishes';
+
+export interface ReportAverage {
+  key: ReportMetric;
+  avg: number;
+  /** null: shown without a target (energy in care mode). */
+  target: number | null;
+  /** Average of the same number of days before the period; null with too little data. */
+  prev: number | null;
+}
+
+/** GET /insights/report?date&days — Pro: the user's own entries put together, worked out on our server without AI. */
+export interface Report {
+  days: ReportDays;
+  periodStart: string;
+  periodEnd: string;
+  /** Days with at least 2 meals logged: the food averages are counted from these. */
+  loggedDays: number;
+  /** False with fewer than 3 such days: only `loggedDays` is meaningful then. */
+  enough: boolean;
+  averages: ReportAverage[];
+  /** What was eaten, by group; `days` = on how many logged days. Most frequent foods first. */
+  groups: { group: FoodGroup; days: number; foods: { name: string; times: number }[] }[];
+  /** Where a nutrient comes from: share of the period's total, 0..1. */
+  sources: { nutrient: HelpNutrient; foods: { name: string; share: number }[] }[];
+  /** Nutrients with room left, and foods the user already eats that add the most in their usual portion. */
+  helpers: { nutrient: HelpNutrient; avg: number; target: number; foods: { name: string; grams: number; adds: number }[] }[];
+  /** How the day is split: meals a day, and protein per meal on the days it was logged. */
+  meals: { perDay: number; slots: { type: MealType; days: number; proteinG: number }[] };
+  /** Protein on days with a workout and on the other days; null with fewer than 3 of either. */
+  training: { days: number; proteinG: number; otherProteinG: number } | null;
 }
 
 /** GET /recipes?date — Pro: meal ideas that fit what is left of today's targets and the preferences. */
@@ -626,6 +669,7 @@ export interface ApiErrorBody {
  * GET    /me/quota                                            → Quota
  * PUT    /me/preferences              Partial<FoodPreferences> → Me
  * PUT    /me/ai                       { enabled: boolean }    → Me
+ * PUT    /me/pro-test                 { enabled: boolean }    → Me   (404 unless PRO_TEST is on)
  *
  * GET    /days/:date                                          → Day
  * POST   /water                       AddWaterRequest         → AddWaterResponse
@@ -656,6 +700,7 @@ export interface ApiErrorBody {
  * POST   /ai-reports                  { kind, reason }        → { ok: true }   (any other AI content)
  * GET    /insights/weekly?date        (Pro; 402 pro_required) → WeeklySummary
  * GET    /insights/weekly/preview?date                        → WeeklyPreview  (all plans)
+ * GET    /insights/report?date&days   (Pro; 402 pro_required) → Report
  * GET    /recipes?date                (Pro; 402 pro_required) → RecipesResponse
  *
  * GET    /pantry                                              → Pantry

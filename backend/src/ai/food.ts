@@ -5,6 +5,7 @@ import type { FoodItemDraft, MealType } from '../../../shared/api';
 import { pick, type Lang } from '../../../shared/i18n';
 import { callStructured, logAiFailure, type ClaudeClient } from './claude';
 import { fakeAnalyzeMeal, fakeParseText } from './fake-food';
+import type { AiModels } from './models';
 
 // Schema sent to the model (no refinements: structured outputs support a JSON-schema subset).
 const NutrientsSchema = z.object({
@@ -186,11 +187,11 @@ export const fakeFoodAi: FoodAi = {
   scanPantry: async (_image, _type, _log, lang = 'lv') => (lang === 'lv' ? FAKE_PANTRY : FAKE_PANTRY_EN),
 };
 
-export function claudeFoodAi(client: ClaudeClient, model: string): FoodAi {
+export function claudeFoodAi(client: ClaudeClient, models: Pick<AiModels, 'photo' | 'text' | 'pantry'>): FoodAi {
   return {
     async analyzeMeal(imageBase64, mediaType, log, lang = 'lv') {
       try {
-        const out = await callStructured(client, model, log, {
+        const out = await callStructured(client, models.photo, log, {
           route: 'meals.analyze',
           system: SYSTEM.analyze[lang],
           effort: 'medium',
@@ -208,7 +209,7 @@ export function claudeFoodAi(client: ClaudeClient, model: string): FoodAi {
     },
     async parseText(text, log, lang = 'lv') {
       try {
-        const out = await callStructured(client, model, log, {
+        const out = await callStructured(client, models.text, log, {
           route: 'meals.parse-text',
           system: SYSTEM.parse[lang],
           effort: 'low',
@@ -224,7 +225,7 @@ export function claudeFoodAi(client: ClaudeClient, model: string): FoodAi {
     },
     async scanPantry(imageBase64, mediaType, log, lang = 'lv') {
       try {
-        const out = await callStructured(client, model, log, {
+        const out = await callStructured(client, models.pantry, log, {
           route: 'pantry.scan',
           system: SYSTEM.pantry[lang],
           effort: 'low',

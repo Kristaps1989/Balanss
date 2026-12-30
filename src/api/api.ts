@@ -29,6 +29,8 @@ import type {
   PushTokenRequest,
   Quota,
   RecipesResponse,
+  Report,
+  ReportDays,
   Reminders,
   SleepOverview,
   Targets,
@@ -67,6 +69,8 @@ export interface Api {
   quota(): Promise<Quota>;
   updatePreferences(p: Partial<FoodPreferences>): Promise<Me>;
   setAiPersonalization(enabled: boolean): Promise<Me>;
+  /** Pro without paying, to try it; only while the server offers it (me.proTest.available). */
+  setProTest(enabled: boolean): Promise<Me>;
 
   // day
   day(date: string): Promise<Day>;
@@ -109,6 +113,7 @@ export interface Api {
   suggestLeisure(req: LeisureRequest): Promise<LeisureResponse>;
   weeklySummary(date: string): Promise<WeeklySummary>;
   weeklyPreview(date: string): Promise<WeeklyPreview>;
+  report(date: string, days: ReportDays): Promise<Report>;
   recipes(date: string): Promise<RecipesResponse>;
   logRecipe(id: string, date: string): Promise<Meal>;
   weeklyQuestion(date: string): Promise<WeeklyQuestion | null>;

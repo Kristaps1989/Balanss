@@ -14,7 +14,7 @@ Each task lists the **Claude model to run the task with** in Claude Code and a p
 
 Rule of thumb: run the milestone with the model listed, and if it stalls on a bug for more than two attempts, re-run the same prompt with the next model up.
 
-Runtime AI in the backend defaults to **Claude Opus 5.5** with adaptive thinking (the API default). Sonnet 5.5 is a valid cost cut for tone rewrites once quality is verified with an eval; that is a product decision, not a default.
+Runtime AI in the backend uses one model per task, chosen by an eval: see `docs/AI_AND_ETHICS.md`.
 
 ---
 
@@ -317,7 +317,7 @@ Feedback from a tester: tips should build on what I actually eat and what I like
 3. Apple sign-in on Android: implement now via web flow, or wait for iOS?
 4. Barcode source: Open Food Facts (free, patchy Latvian coverage) — acceptable for v1?
 5. Push provider: Expo push service vs direct FCM. (Recommended: Expo push service, simpler.)
-6. Runtime AI model per endpoint after evals: keep Opus 5.5 everywhere or drop tips to Sonnet 5.5 if the judge scores match.
+6. ~~Runtime AI model per endpoint after evals~~ Decided 2026-12-30: see `docs/AI_AND_ETHICS.md`.
 
 ## Environment notes for cloud sessions
 

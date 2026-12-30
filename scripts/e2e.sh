@@ -22,6 +22,7 @@ backend_env=(
   EMAIL_PROVIDER=console
   AI_PROVIDER=fake
   SCHEDULER=off
+  PRO_TEST=on
   STORAGE_DIR="$(pwd)/.e2e-storage"
   AUTH_RATE_LIMIT_MAX=10000
   RATE_LIMIT_MAX=100000

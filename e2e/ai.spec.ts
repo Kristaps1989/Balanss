@@ -25,7 +25,7 @@ test('Pro: weekly AI summary is built from the user’s own patterns', async ({ 
   try {
     await signIn(page, 'ilze@piemers.lv');
     await expect(page.getByTestId('summary-headline')).toHaveText('Nedēļa ar stabilu ritmu');
-    await page.getByRole('button', { name: 'Nedēļas kopsavilkums' }).click();
+    await page.getByRole('button', { name: 'Tavs pārskats' }).click();
     const s = page.getByTestId('summary');
     await expect(s.getByText('Ko pamanīju datos')).toBeVisible();
     await expect(s.getByText('Ūdens mērķis sasniegts 5 no 7 dienām.').first()).toBeVisible();
