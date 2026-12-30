@@ -32,7 +32,22 @@ Two stages. Our code does the analysis; the AI only phrases what the code found.
 
    Topics that were dismissed or reported drop in the ranking; accepted ones rise. A topic reported today is not used again that day. So the AI adapts to the person without storing any free text they wrote.
 
-Every request goes to `claude-opus-5-5` with structured JSON output, so we never parse free text. Other settings:
+Each task has its own Claude model (`backend/src/ai/models.ts`, override with `AI_MODEL_<TASK>`). Every answer is structured JSON, so we never parse free text.
+
+Compared on 2026-12-30 with `npm run eval:models` (cost is the average per call):
+
+| Task | Opus 5.5 | Sonnet 5.6 | Haiku 5.5 | Used |
+|---|---|---|---|---|
+| Meal photo, 16 weighed dishes, 10 of them 3 times and 6 twice: mean kcal error | 28%, $0.019 | 42%, $0.007 | 40%, $0.0007 | Opus |
+| Typed meals, 9 texts: foods found / mean kcal error | 35/35, 11%, $0.012 | 35/35, 11%, $0.007 | 34/35, 8%, $0.0003 | Haiku |
+| Tips and weekly question, 4 cases: Latvian / usefulness (1-5) | 3.8 / 3.5, $0.033 | 4.0 / 4.5, $0.013 | 3.0 / 2.8, $0.0009 | Sonnet |
+| Push, 4 cases | 4.5 / 3.8, $0.015 | 3.8 / 4.0, $0.006 | 3.8 / 3.8, $0.0005 | Sonnet |
+| Weekly summary, 2 cases | 4.0 / 4.5, $0.053 | 3.5 / 4.0, $0.023 | 2.5 / 2.5, $0.0016 | Opus |
+| Recipes, 2 cases | 4.0 / 4.5, $0.082 | 4.5 / 4.5, $0.033 | 2.0 / 2.5, $0.0018 | Sonnet |
+
+The text scores come from one blind AI judge on few cases: enough to rule Haiku out for Latvian copy, not to rank Opus and Sonnet closely. The fridge photo and the free-time search were not compared. All three models overestimate portions in photos (Opus by about 20% on average).
+
+Other settings:
 - effort is set per task;
 - the stable instructions are cached;
 - the server-side refusal fallback is on;

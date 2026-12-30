@@ -10,22 +10,23 @@ export const AI_TASKS = ['photo', 'text', 'pantry', 'copy', 'push', 'summary', '
 export type AiTask = (typeof AI_TASKS)[number];
 export type AiModels = Record<AiTask, string>;
 
+/** Chosen from the comparison of 2026-12-30; results in docs/AI_AND_ETHICS.md. */
 export const DEFAULT_MODELS: AiModels = {
-  /** Meal photo → foods. */
+  /** Meal photo → foods. The cheaper models find the same foods but guess portions much too large. */
   photo: 'claude-opus-5-5',
   /** Typed foods → foods. */
-  text: 'claude-opus-5-5',
-  /** Fridge photo → ingredient names. */
-  pantry: 'claude-opus-5-5',
-  /** Tips, weekly question, trends comment. */
-  copy: 'claude-opus-5-5',
+  text: 'claude-haiku-5-5',
+  /** Fridge photo → ingredient names. Not compared itself; in meal photos Sonnet named every food. */
+  pantry: 'claude-sonnet-5-6',
+  /** Tips, weekly question, trends comment. Haiku's Latvian has mistakes, so not Haiku. */
+  copy: 'claude-sonnet-5-6',
   /** Push reminders. */
-  push: 'claude-opus-5-5',
-  /** Weekly summary (Pro). */
+  push: 'claude-sonnet-5-6',
+  /** Weekly summary (Pro): once a week, and the first thing a subscriber reads. */
   summary: 'claude-opus-5-5',
   /** Recipes (Pro). */
-  recipes: 'claude-opus-5-5',
-  /** Free-time web search. */
+  recipes: 'claude-sonnet-5-6',
+  /** Free-time web search. Not compared. */
   leisure: 'claude-opus-5-5',
 };
 

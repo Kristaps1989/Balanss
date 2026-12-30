@@ -95,6 +95,9 @@ const DISHES: { id: string; foods: RegExp[] }[] = [
   { id: 'dish_1565972628', foods: [/sausage/i, /egg/i] },
 ];
 
+// More weighed dishes from the same folder, scored on weight and energy only: --more id,id
+for (const id of (arg('more') ?? '').split(',').filter(Boolean)) DISHES.push({ id, foods: [] });
+
 const n = (value: number, target: number) => ({ value, target });
 const f = (kind: AnalysisFinding['kind'], polarity: AnalysisFinding['polarity'], fact: string, strength: number): AnalysisFinding => ({ kind, polarity, fact, strength, data: {} });
 const base: Omit<ToneInput, 'tone' | 'modifiers'> = {
